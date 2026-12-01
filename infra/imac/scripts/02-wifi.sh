@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Étape 2 (root) : connecte l'iMac au Wi-Fi de la maison, puis à Tailscale.
+# Étape 2 (root) : connecte l'iMac au Wi-Fi de la maison.
 # Le mot de passe est demandé ici, jamais écrit dans le dépôt.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -47,11 +47,9 @@ ip -4 addr show "$IFACE" | grep inet || true
 
 msg "Tailscale"
 if tailscale status >/dev/null 2>&1; then
-  ok "Tailscale est déjà connecté."
+  ok "Tailscale est connecté : $(tailscale ip -4 | head -n 1)"
 else
-  echo "Un lien va s'afficher. Ouvrez-le sur un autre appareil et connectez-vous."
-  tailscale up --hostname=secondbrain
+  warn "Tailscale n'est pas connecté. Lancez : tailscale up --hostname=imac-ecran"
 fi
-tailscale ip -4 || true
 
-msg "Terminé. Vous pouvez débrancher le téléphone. Étape suivante : ./03-ecran-kiosque.sh"
+msg "Terminé. Vous pouvez débrancher le téléphone. Étape suivante : ./04-coffre-sauvegarde.sh"

@@ -39,6 +39,8 @@ Ouvrir http://localhost:8080 et entrer le code `demo`.
 6. [Sécurité](docs/06-SECURITE.md)
 7. [Skills Claude et MCP](docs/07-SKILLS-ET-MCP.md)
 8. [Ce que vous devez faire vous-même](docs/08-ACTIONS-HUMAINES.md)
+9. [iMac : écran et coffre de sauvegarde](docs/09-IMAC-ETAPE-1.md)
+10. [Serveur en ligne (Oracle gratuit)](docs/10-SERVEUR-EN-LIGNE.md)
 
 ## Tests
 
@@ -53,6 +55,9 @@ hub/app      Backend FastAPI (connecteurs, routeur IA, consignes)
 hub/web      Application PWA (hors ligne, voix)
 hub/tests    Tests
 infra/       docker compose, Caddy, scripts (installation, sauvegarde)
+infra/cloud/         serveur en ligne (Oracle gratuit)
+infra/imac/          iMac : écran kiosque + coffre de sauvegarde
+infra/maison-leger/  variante de secours : tout sur l'iMac
 .claude/     Skills Claude (sb-* en français, + asd-ste100, ecc-*)
 docs/        Documentation en français simplifié
 DESIGN.md    Charte graphique du Hub
