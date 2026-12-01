@@ -1,0 +1,45 @@
+{
+  "mcpServers": {
+    "sb-mail": {
+      "command": "uvx",
+      "args": ["mcp-email-server@latest", "stdio"],
+      "env": {
+        "MCP_EMAIL_SERVER_ACCOUNT_NAME": "pro-univ-reims",
+        "MCP_EMAIL_SERVER_EMAIL_ADDRESS": "${SB_MAIL_PRO_ADDRESS}",
+        "MCP_EMAIL_SERVER_USER_NAME": "${SB_MAIL_PRO_USER}",
+        "MCP_EMAIL_SERVER_PASSWORD": "${SB_MAIL_PRO_PASSWORD}",
+        "MCP_EMAIL_SERVER_IMAP_HOST": "${SB_MAIL_PRO_IMAP_HOST}",
+        "MCP_EMAIL_SERVER_SMTP_HOST": "${SB_MAIL_PRO_SMTP_HOST}"
+      }
+    },
+    "sb-caldav": {
+      "command": "npx",
+      "args": ["-y", "caldav-mcp"],
+      "env": {
+        "CALDAV_BASE_URL": "${SB_NEXTCLOUD_URL}/remote.php/dav",
+        "CALDAV_USERNAME": "${SB_NEXTCLOUD_USER}",
+        "CALDAV_PASSWORD": "${SB_NEXTCLOUD_PASSWORD}"
+      }
+    },
+    "sb-paperless": {
+      "command": "npx",
+      "args": ["-y", "@baruchiro/paperless-mcp"],
+      "env": {
+        "PAPERLESS_URL": "${SB_PAPERLESS_URL}",
+        "PAPERLESS_API_KEY": "${SB_PAPERLESS_TOKEN}"
+      }
+    },
+    "sb-ntfy": {
+      "command": "npx",
+      "args": ["-y", "ntfy-mcp-server"],
+      "env": {
+        "NTFY_BASE_URL": "${SB_NTFY_URL}",
+        "NTFY_TOPIC": "${SB_NTFY_TOPIC}"
+      }
+    },
+    "graphify": {
+      "command": "graphify-mcp",
+      "args": []
+    }
+  }
+}
