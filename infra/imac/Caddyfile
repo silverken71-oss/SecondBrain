@@ -1,0 +1,46 @@
+# Caddy - iMac léger. Un seul nom (TS_HOST), un port par service :
+#   443 = Hub   8443 = Paperless   8444 = ntfy   5233 = Radicale
+# MagicDNS de Tailscale ne gère pas les sous-domaines : d'où les ports.
+# Certificat : "tls internal" (autorité locale de Caddy).
+# Installez son certificat racine sur les téléphones (voir docs/04-INSTALLATION.md).
+{
+	local_certs
+	admin off
+	auto_https disable_redirects
+}
+
+(commun) {
+	tls internal
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+}
+
+{$TS_HOST}:443, localhost:443 {
+	import commun
+	reverse_proxy hub:8080
+}
+
+{$TS_HOST}:8443, localhost:8443 {
+	import commun
+	request_body {
+		max_size 200MB
+	}
+	reverse_proxy paperless:8000
+}
+
+{$TS_HOST}:8444, localhost:8444 {
+	import commun
+	reverse_proxy ntfy:80
+}
+
+{$TS_HOST}:5233, localhost:5233 {
+	import commun
+	redir /.well-known/caldav / 301
+	redir /.well-known/carddav / 301
+	reverse_proxy radicale:5232
+}

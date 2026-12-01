@@ -1,0 +1,190 @@
+# SecondBrain - iMac léger (8 Go de RAM, disque lent, Wi-Fi seul).
+# Sans Nextcloud : Radicale (agenda/tâches) + Paperless-ngx en SQLite.
+# Lancer : ./scripts/04-demarrer.sh   (ou : docker compose up -d)
+name: secondbrain
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+networks:
+  interne:   # aucun accès direct depuis l'extérieur
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+services:
+  # ---------- Radicale : CalDAV / CardDAV ----------
+  radicale:
+    <<: *defaults
+    image: tomsquest/docker-radicale:3.9.2.0
+    volumes:
+      - ./radicale:/config:ro
+      - ${SB_DATA_ROOT:-/srv/secondbrain}/radicale:/data
+    ports:
+      - "127.0.0.1:5232:5232"   # administration locale (création des agendas)
+    networks: [interne]
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5232/.web/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ---------- Paperless-ngx (version légère : SQLite, sans Tika/Gotenberg) ----------
+  pl-redis:
+    <<: *defaults
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
+    networks: [interne]
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  paperless:
+    <<: *defaults
+    image: ghcr.io/paperless-ngx/paperless-ngx:2.20
+    depends_on:
+      pl-redis: { condition: service_healthy }
+    environment:
+      PAPERLESS_REDIS: redis://pl-redis:6379
+      # Pas de PAPERLESS_DBHOST : Paperless utilise SQLite (dans /usr/src/paperless/data)
+      PAPERLESS_SECRET_KEY: ${PL_SECRET_KEY:?définir PL_SECRET_KEY}
+      PAPERLESS_URL: https://${TS_HOST:?définir TS_HOST}:8443
+      PAPERLESS_ALLOWED_HOSTS: ${TS_HOST},localhost,paperless
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: https://${TS_HOST}:8443
+      PAPERLESS_TIME_ZONE: ${SB_TZ:-Europe/Paris}
+      PAPERLESS_OCR_LANGUAGE: fra
+      PAPERLESS_OCR_LANGUAGES: fra
+      PAPERLESS_OCR_MODE: skip
+      PAPERLESS_CONSUMER_RECURSIVE: "true"
+      PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "false"
+      PAPERLESS_CONSUMER_POLLING: "60"
+      PAPERLESS_CONSUMER_DELETE_DUPLICATES: "true"
+      PAPERLESS_FILENAME_FORMAT: "{{ tag_list }}/{{ correspondent }}/{{ created_year }}/{{ created_year }}-{{ created_month }}-{{ created_day }} {{ title }}"
+      PAPERLESS_ADMIN_USER: ${PL_ADMIN_USER:-admin}
+      PAPERLESS_ADMIN_PASSWORD: ${PL_ADMIN_PASSWORD:?définir PL_ADMIN_PASSWORD}
+      PAPERLESS_TASK_WORKERS: "1"
+      PAPERLESS_THREADS_PER_WORKER: "1"
+      PAPERLESS_WEBSERVER_WORKERS: "1"
+      USERMAP_UID: ${PL_UID:-1000}
+      USERMAP_GID: ${PL_UID:-1000}
+    volumes:
+      - ${SB_DATA_ROOT:-/srv/secondbrain}/paperless/data:/usr/src/paperless/data
+      - ${SB_DATA_ROOT:-/srv/secondbrain}/paperless/media:/usr/src/paperless/media
+      - ${SB_DATA_ROOT:-/srv/secondbrain}/paperless/export:/usr/src/paperless/export
+      - ${SB_CONSUME_DIR:-/srv/secondbrain/consume}:/usr/src/paperless/consume
+    networks: [interne]
+    mem_limit: 1400m
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-S", "--max-time", "3", "http://localhost:8000"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+
+  # ---------- Hub ----------
+  hub:
+    <<: *defaults
+    build:
+      context: ../../hub
+      dockerfile: Dockerfile
+    image: secondbrain-hub:local
+    depends_on:
+      radicale: { condition: service_healthy }
+    environment:
+      SB_DEMO: ${SB_DEMO:-0}
+      SB_DATA_DIR: /data
+      SB_USERS: ${SB_USERS:?définir SB_USERS}
+      SB_SCHEDULER: ${SB_SCHEDULER:-1}
+      SB_CALDAV_URL: ${SB_CALDAV_URL:-http://radicale:5232/}
+      # Noms conservés : ce sont les identifiants CalDAV (Radicale)
+      SB_NEXTCLOUD_USER: ${SB_NEXTCLOUD_USER:-famille}
+      SB_NEXTCLOUD_PASSWORD: ${SB_NEXTCLOUD_PASSWORD:-}
+      SB_PAPERLESS_URL: http://paperless:8000
+      SB_PAPERLESS_PUBLIC_URL: https://${TS_HOST}:8443
+      SB_PAPERLESS_TOKEN: ${SB_PAPERLESS_TOKEN:-}
+      SB_NTFY_URL: http://ntfy
+      SB_NTFY_TOPIC: ${SB_NTFY_TOPIC:-secondbrain}
+      SB_NTFY_TOKEN: ${SB_NTFY_TOKEN:-}
+      SB_ICS_URLS: ${SB_ICS_URLS:-}
+      SB_MAIL_ACCOUNTS: ${SB_MAIL_ACCOUNTS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ${SB_DATA_ROOT:-/srv/secondbrain}/hub:/data
+    ports:
+      - "127.0.0.1:8080:8080"   # écran de l'iMac (mode kiosque)
+    networks: [interne]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/api/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ---------- ntfy ----------
+  ntfy:
+    <<: *defaults
+    image: binwiederhier/ntfy:v2
+    command: ["serve"]
+    environment:
+      NTFY_BASE_URL: https://${TS_HOST}:8444
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
+      TZ: ${SB_TZ:-Europe/Paris}
+    volumes:
+      - ${SB_DATA_ROOT:-/srv/secondbrain}/ntfy:/var/lib/ntfy
+    networks: [interne]
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 -O- http://localhost/v1/health | grep -q '\"healthy\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  # ---------- Caddy : seul service exposé (localhost + IP Tailscale) ----------
+  caddy:
+    <<: *defaults
+    image: caddy:2
+    ports:
+      # 443 Hub, 8443 Paperless, 8444 ntfy, 5233 Radicale
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:8444:8444"
+      - "127.0.0.1:5233:5233"
+      - "${SB_TS_IP:-127.0.0.2}:443:443"
+      - "${SB_TS_IP:-127.0.0.2}:8443:8443"
+      - "${SB_TS_IP:-127.0.0.2}:8444:8444"
+      - "${SB_TS_IP:-127.0.0.2}:5233:5233"
+    environment:
+      TS_HOST: ${TS_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [interne]
+    depends_on:
+      paperless: { condition: service_healthy }
+      hub: { condition: service_healthy }
+      ntfy: { condition: service_healthy }
+      radicale: { condition: service_healthy }
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"]
+      interval: 60s
+      timeout: 10s
+      retries: 5

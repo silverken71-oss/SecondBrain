@@ -1,0 +1,27 @@
+# Radicale 3 - configuration SecondBrain (iMac léger)
+[server]
+hosts = 0.0.0.0:5232
+max_connections = 20
+max_content_length = 10000000
+timeout = 30
+
+[auth]
+type = htpasswd
+htpasswd_filename = /config/users
+htpasswd_encryption = bcrypt
+# Freine les essais de mots de passe
+delay = 1
+
+[rights]
+type = from_file
+# Généré par 04-demarrer.sh à partir de rights.modele
+file = /config/rights
+
+[storage]
+filesystem_folder = /data/collections
+
+[web]
+type = internal
+
+[logging]
+level = warning

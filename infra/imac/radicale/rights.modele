@@ -1,0 +1,33 @@
+# Droits Radicale - modèle. 04-demarrer.sh remplace __ADULTES__ (ex. papa|maman)
+# et écrit le fichier "rights". Ne modifiez pas "rights" à la main : il est regénéré.
+# Règles lues dans l'ordre ; la première qui correspond s'applique.
+
+# Chacun peut lire la racine (découverte des agendas).
+[racine]
+user: .+
+collection:
+permission: R
+
+# Chacun est propriétaire de son espace et de ses agendas.
+[principal]
+user: .+
+collection: {user}
+permission: RW
+
+[agendas-perso]
+user: .+
+collection: {user}/[^/]+
+permission: rw
+
+# Espace partagé "famille" : lecture et écriture pour les adultes
+# (et le compte "famille" utilisé par le Hub).
+[famille-adultes]
+user: ^(famille|__ADULTES__)$
+collection: famille(/.*)?
+permission: rw
+
+# Écran de l'iMac ("ecran") et enfants : lecture seule sur "famille".
+[famille-lecture]
+user: .+
+collection: famille(/.*)?
+permission: r
