@@ -81,3 +81,7 @@ export async function replay() {
   } finally { replaying = false; emit(); }
   return n;
 }
+
+// PUT / DELETE : toujours en ligne (pas de file d'attente)
+export const put = (path, body) => raw('PUT', path, body);
+export const del = (path) => raw('DELETE', path);

@@ -35,6 +35,39 @@ try {
   await p.goto(`${BASE}/#/mails`); await p.click('text=Préparer une réponse'); await p.waitForSelector('text=Rien n’est envoyé');
   ok(true, 'brouillon + mention');
   await p.screenshot({ path: SHOTS + '/mails.png' });
+  if (!real) {
+    // --- mails et administratif (mock) ---
+    await p.goto(`${BASE}/#/decisions`); await p.waitForSelector('text=Réunion de jeudi');
+    ok(/7 décisions/.test(await p.textContent('.dcount')), 'décisions : en-tête ' + await p.textContent('.dcount'));
+    ok(await p.locator('.dstat').textContent() === 'Cette semaine : 131 mails triés pour vous · ~95 min gagnées', 'décisions : ligne de statistiques');
+    ok(await p.locator('text=🔒 IA locale').count() === 1, 'décisions : badge sensible');
+    ok((await p.locator('.dgroup').evaluateAll((n) => n.map((x) => x.dataset.cat).join())) === 'repondre,facture,rdv,tache,papier,info,pub', 'décisions : ordre des catégories');
+    await p.screenshot({ path: SHOTS + '/decisions.png' });
+    await p.click('text=Valider et envoyer'); await p.waitForSelector('#sheet:not([hidden])');
+    ok(/Envoyer ce mail à Mme Martin \?/.test(await p.textContent('#sheet-intent')), 'envoi : confirmation ' + await p.textContent('#sheet-intent'));
+    await p.click('#sheet-ok'); await p.waitForSelector('#toast.show:has-text("Mail envoyé")'); ok(true, 'envoi : toast de succès');
+    await p.waitForTimeout(500); ok(await p.locator('.dcard[data-cat=repondre]').count() === 0, 'envoi : carte retirée');
+    await p.click('text=Ajouter aux factures'); await p.waitForTimeout(500);
+    ok(/5 décisions/.test(await p.textContent('.dcount')), 'facture acceptée, compteur à jour');
+    await p.goto(`${BASE}/#/factures`); await p.waitForSelector('text=Assurance habitation');
+    ok(await p.locator('.due.late').count() === 1, 'factures : retard en rouge');
+    await p.click('li:has-text("Assurance habitation") >> text=Payée'); await p.waitForSelector('#toast.show:has-text("payée")');
+    await p.waitForTimeout(400); ok(await p.locator('text=Assurance habitation').count() === 0, 'facture payée retirée');
+    await p.goto(`${BASE}/#/pro`); await p.waitForSelector('text=Consultations');
+    await p.click('section[aria-label=Mardi] >> text=+ Plage'); await p.fill('section[aria-label=Mardi] input[type=text]', 'Garde');
+    await p.click('text=Enregistrer la semaine'); await p.waitForSelector('#toast.show:has-text("Planning enregistré")'); ok(true, 'planning pro enregistré');
+    await p.waitForSelector('text=Dépose impossible'); ok(true, 'conflits listés (écran pro)');
+    await p.goto(`${BASE}/#/tableau`); await p.waitForSelector('.conf'); ok(/⚠/.test(await p.textContent('.conf')), 'conflit visible sur le tableau');
+    ok(await p.locator('.index.bills li').count() >= 1 && /€/.test(await p.textContent('.index.bills')), 'tableau : carte factures');
+    ok(/décision\(s\) mail à prendre/.test(await p.textContent('.envelope')), 'tableau : décisions à prendre');
+    await p.screenshot({ path: SHOTS + '/board-mobile.png' });
+    await p.evaluate(() => localStorage.setItem('sb_kiosk', '1')); await p.reload();
+    await p.setViewportSize({ width: 1920, height: 1080 }); await p.waitForSelector('.conf'); await p.waitForTimeout(500);
+    const over = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    ok(over <= 0, 'tableau 1920x1080 sans défilement (excédent ' + over + ' px)');
+    await p.screenshot({ path: SHOTS + '/board-1080.png' });
+    await p.evaluate(() => localStorage.removeItem('sb_kiosk')); await p.setViewportSize({ width: 390, height: 844 });
+  }
   await p.goto(`${BASE}/#/aujourdhui`);
   await p.fill('#cmd-text', 'ajoute du pain aux courses'); await p.press('#cmd-text', 'Enter');
   await p.waitForSelector('#toast.show');

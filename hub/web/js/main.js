@@ -2,12 +2,14 @@ import * as api from './api.js';
 import { SCREENS, TITLES } from './screens.js';
 import { h, toast, sheet, timeFr } from './ui.js';
 import { dashboard } from './dashboard.js';
+import { decisions } from './decisions.js';
+import { factures, pro } from './admin.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
-const ROUTES = { aujourdhui: 'today', courses: 'courses', taches: 'taches', documents: 'documents', plus: 'plus', tableau: 'tableau', agenda: 'agenda', mails: 'mails', maison: 'maison', voyages: 'voyages', reglages: 'reglages' };
-const PLUS = [['tableau', 'Tableau de bord', '🗂️', false], ['agenda', 'Agenda', '📅', false], ['mails', 'Mails', '✉️', true], ['maison', 'Maison', '🏠', true], ['voyages', 'Voyages', '✈️', true], ['reglages', 'Réglages', '⚙️', false]];
-const NAV = [['aujourdhui', 'Aujourd’hui', '☀️', false], ['courses', 'Courses', '🛒', false], ['taches', 'Tâches', '✅', false], ['documents', 'Documents', '📄', true], ['plus', 'Plus', '⋯', false]];
+const ROUTES = { aujourdhui: 'today', courses: 'courses', taches: 'taches', documents: 'documents', plus: 'plus', tableau: 'tableau', agenda: 'agenda', mails: 'mails', decisions: 'decisions', factures: 'factures', pro: 'pro', maison: 'maison', voyages: 'voyages', reglages: 'reglages' };
+const PLUS = [['tableau', 'Tableau de bord', '🗂️', false], ['agenda', 'Agenda', '📅', false], ['documents', 'Documents', '📄', true], ['mails', 'Mails', '✉️', true], ['factures', 'Factures', '🧾', false], ['pro', 'Planning pro', '🩺', true], ['maison', 'Maison', '🏠', true], ['voyages', 'Voyages', '✈️', true], ['reglages', 'Réglages', '⚙️', false]];
+const NAV = [['aujourdhui', 'Aujourd’hui', '☀️', false], ['courses', 'Courses', '🛒', false], ['taches', 'Tâches', '✅', false], ['decisions', 'Décisions', '📬', true], ['plus', 'Plus', '⋯', false]];
 const isChild = () => ['enfant', 'ecran'].includes(api.state.me?.role);
 
 // Mode kiosque (écran de l'iMac) : #/aujourdhui?kiosk=1&token=… — le jeton est stocké puis retiré de l'adresse.
@@ -67,7 +69,7 @@ async function route() {
   if (!api.getToken()) return welcome();
   document.body.classList.remove('bare');
   if (!api.state.me) { try { api.state.me = await api.get('/me'); } catch (e) { if (e instanceof api.AuthError) return authFail(); api.state.me = { name: '', role: 'adulte' }; } }
-  const adultOnly = ['mails', 'documents', 'maison', 'voyages'];
+  const adultOnly = ['mails', 'decisions', 'pro', 'documents', 'maison', 'voyages'];
   const eff = isChild() && adultOnly.includes(name) ? 'today' : name;
   if (eff !== 'tableau') document.querySelectorAll('header.top .legend, header.top .load').forEach((n) => n.remove());
   renderNav(cur); $('title').textContent = TITLES[eff] || 'SecondBrain';
@@ -80,7 +82,7 @@ async function route() {
       el.append(h('ul', { class: 'list grid' }, PLUS.filter((p) => !(p[3] && isChild())).map(([k, l, i]) => h('li', null, h('a', { class: 'tile', href: '#/' + k }, h('span', { 'aria-hidden': 'true' }, i), l)))));
     } else {
       if (PLUS.some((p) => p[0] === eff) && !NAV.some((n) => ROUTES[n[0]] === eff)) el.append(h('a', { class: 'back', href: '#/plus' }, '← Plus'));
-      await (eff === 'tableau' ? dashboard : SCREENS[eff])(el, rerender);
+      await ({ tableau: dashboard, decisions, factures, pro }[eff] || SCREENS[eff])(el, rerender);
     }
   } catch (e) {
     if (e instanceof api.AuthError) return authFail();

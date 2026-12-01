@@ -50,6 +50,7 @@ POST /bills (adulte) ; POST /bills/{id}/paid (adulte) → crée l'échéance sui
 GET/PUT /pro/pattern   (adulte)  { "Paul": [{ "weekday": 0, "start": "08:00", "end": "19:00", "label": "Consultations" }] }
 POST /pro/exception    (adulte)  { "member": "Paul", "date": "2026-12-08", "start": "08:00"|null, "end": "20:00"|null, "label": "Garde", "off": false }
 DELETE /pro/exception?member=&date=
+GET /pro/exceptions?member=&days=60 (adulte) [{ "member", "date", "start", "end", "label", "off" }]
 GET /conflicts?days=14 (enfant+) [{ "date": "2026-12-02", "member": "Paul", "kind": "depose" | "recupere", "detail": "Dépose Léa 08:00 · consultations 08:00-19:00" }]
 ```
 

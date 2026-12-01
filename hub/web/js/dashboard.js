@@ -67,11 +67,13 @@ export async function dashboard(el, rerender) {
     const day = new Date(start.getTime() + i * DAY);
     const evs = (d.events || []).filter((e) => midnight(e.start).getTime() === day.getTime());
     const care = (care7 || []).filter((c) => midnight(c.date).getTime() === day.getTime());
+    const conf = (d.conflicts || []).filter((c) => midnight(c.date).getTime() === day.getTime());
     week.append(h('li', { class: 'page' + (i === 0 ? ' today' : '') },
       h('div', { class: 'phead' }, h('span', { class: 'pday' }, i === 0 ? 'Aujourd’hui' : i === 1 ? 'Demain' : day.toLocaleDateString('fr-FR', { weekday: 'long' })), h('span', { class: 'pnum' }, String(day.getDate()))),
       care.length ? h('ul', { class: 'care' }, ...care.map((c) => h('li', { class: c.exception ? 'exc' : '', title: `${c.child} · ${c.place || ''}${c.note ? ' · ' + c.note : ''}` },
         h('span', { class: 'cwho' }, 'dépose', magnet(c.drop_by) || h('span', { class: 'magnet q' }, '?')),
         h('span', { class: 'cwho' }, 'récupère', magnet(c.pick_by) || h('span', { class: 'magnet q' }, '?'))))) : null,
+      conf.length ? h('p', { class: 'conf', role: 'note', title: conf.map((c) => c.detail).join(' | '), 'aria-label': 'Conflit : ' + conf.map((c) => c.detail).join(' ; ') }, '⚠ ' + conf.map((c) => (c.kind === 'recupere' ? 'récup.' : 'dépose') + ' ' + (c.member || '')).join(', ')) : null,
       evs.length ? h('ul', { class: 'evs' }, ...evs.slice(0, 4).map((e) => h('li', { class: 'ev', 'data-c': colorOf(e.who) },
         h('span', { class: 'etime' }, String(e.start).includes('T') ? timeFr(e.start) : '—'), h('span', { class: 'etitle' }, e.title))),
         evs.length > 3 ? h('li', { class: 'more' }, `+ ${evs.length - 3}`) : null) : h('p', { class: 'free' }, 'libre')));
@@ -128,7 +130,11 @@ export async function dashboard(el, rerender) {
   const house = card('house', '🏠 Maison', (d.maintenance || []).map((m) => h('li', { class: (m.days_left ?? inDays(m.next_due)) < 0 ? 'late' : '' }, h('span', null, m.title), h('em', null, whenLabel(m.days_left ?? inDays(m.next_due))))));
   const papers = card('papers', '📎 Papiers à renouveler', (d.renewals || []).map((r) => h('li', null, h('span', null, r.title), h('em', null, dateFr(r.expires)))));
   const trips = card('trip', '✈️ Prochain départ', (d.trips || []).map((v) => h('li', null, h('span', null, v.title), h('em', null, whenLabel(inDays(v.start))))));
-  const mail = d.mails_actionable ? h('p', { class: 'envelope' }, h('strong', null, String(d.mails_actionable)), ' mail(s) attendent une réponse — à traiter sur le téléphone') : null;
+  const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+  const bills = card('bills', '🧾 Factures', (d.bills || []).slice(0, 4).map((b) => h('li', { class: (b.days_left ?? inDays(b.due)) < 0 ? 'late' : '' },
+    h('span', null, b.label, b.amount != null ? h('small', null, ' ' + eur.format(b.amount)) : null), h('em', null, whenLabel(b.days_left ?? inDays(b.due))))));
+  const mail = d.decisions_count != null ? (d.decisions_count ? h('p', { class: 'envelope' }, h('strong', null, String(d.decisions_count)), ' décision(s) mail à prendre — sur le téléphone') : null)
+    : d.mails_actionable ? h('p', { class: 'envelope' }, h('strong', null, String(d.mails_actionable)), ' mail(s) attendent une réponse — à traiter sur le téléphone') : null;
 
   // Sur l'iMac, la légende va dans l'en-tête (gain de place)
   const top = document.querySelector('.kiosk header.top');
@@ -146,7 +152,7 @@ export async function dashboard(el, rerender) {
         laterList.length ? h('section', { class: 'zone z-later', 'aria-label': 'Quand on a le temps' }, h('h2', { class: 'chalk' }, 'Quand on a le temps'),
           h('ul', { class: 'chalk-list' }, ...laterList.map((x) => h('li', null, x.title, x.who ? magnet(x.who) : null)))) : null),
       h('div', { class: 'zkids' }, ...kids, notes.length ? h('section', { class: 'mots', 'aria-label': 'Mots entre parents' }, ...notes) : null),
-      h('aside', { class: 'side' }, shopping, house, papers, trips, mail)));
+      h('aside', { class: 'side' }, shopping, bills, house, papers, trips, mail)));
 
   // Couleurs : appliquées en JS (la CSP interdit les attributs style=)
   [el, legend, loadEl].filter(Boolean).forEach((root) => {

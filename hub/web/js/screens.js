@@ -145,4 +145,4 @@ export const SCREENS = {
   },
 };
 
-export const TITLES = { today: 'Aujourd’hui', courses: 'Courses', taches: 'Tâches', agenda: 'Agenda', mails: 'Mails', documents: 'Documents', maison: 'Maison', voyages: 'Voyages', reglages: 'Réglages', plus: 'Plus', tableau: 'Tableau de bord' };
+export const TITLES = { today: 'Aujourd’hui', courses: 'Courses', taches: 'Tâches', agenda: 'Agenda', mails: 'Mails', documents: 'Documents', maison: 'Maison', voyages: 'Voyages', decisions: 'Décisions', factures: 'Factures', pro: 'Planning pro', reglages: 'Réglages', plus: 'Plus', tableau: 'Tableau de bord' };

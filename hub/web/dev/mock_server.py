@@ -25,6 +25,23 @@ def today(): return {"date": d(0), "events": events()[:1], "tasks_due": S["tasks
 def sync(): return {"today": today(), "tasks": S["tasks"], "shopping": S["shopping"], "calendar": events(), "mails": MAILS, "documents": DOCS,
     "expiring_docs": DOCS[:1], "house_items": ITEMS, "house_maintenance": S["maint"], "trips": S["trips"], "me": ME}
 ME = {"name": "Test", "role": "adulte"}
+def dec(i, cat, frm, subj, summ, prop, sens=False): return {"id": i, "account": "gmail", "owner": "Test", "from": frm, "subject": subj, "date": d(0) + "T09:12:00+01:00", "category": cat, "summary": summ, "proposal": prop, "sensitive": sens, "provider": "mock", "status": "pending"}
+DEC = [dec(1, "repondre", "Mme Martin <martin@example.fr>", "Réunion de jeudi", "Demande de confirmation pour la réunion de jeudi.", {"draft": "Bonjour,\n\nJe confirme ma présence jeudi.\n\nCordialement"}),
+       dec(2, "facture", "EDF <noreply@edf.example>", "Votre facture d'électricité", "Facture de 84,20 € à régler.", {"label": "Électricité", "amount": 84.2, "due": d(3), "attachment": "facture.pdf"}),
+       dec(3, "rdv", "Cabinet Dupont <rdv@dupont.example>", "Rendez-vous dentiste", "Rendez-vous proposé jeudi 14h30.", {"title": "Dentiste", "start": d(3) + "T14:30:00", "end": d(3) + "T15:00:00", "location": "Cabinet Dupont"}, True),
+       dec(4, "tache", "École <ecole@example.fr>", "Autorisation de sortie", "À signer avant vendredi.", {"title": "Signer l'autorisation de sortie", "due": d(4), "who": "Test"}),
+       dec(5, "papier", "CAF <caf@example.fr>", "Attestation", "Attestation reçue en pièce jointe.", {"attachment": "attestation.pdf", "tags": ["à vérifier", "caf"]}),
+       dec(6, "info", "Mairie <mairie@example.fr>", "Collecte des déchets", "Horaires de collecte modifiés.", {}),
+       dec(7, "pub", "Boutique <promo@shop.example>", "-30 % ce week-end", "Promotion.", {"unsubscribe": "https://shop.example/unsub"})]
+BILLS = [{"id": 1, "label": "Électricité", "amount": 84.2, "due": d(3), "recurrence": "monthly", "paid": False, "source": "mail", "days_left": 3},
+         {"id": 2, "label": "Assurance habitation", "amount": 412.0, "due": d(-2), "recurrence": "yearly", "paid": False, "source": "manuel", "days_left": -2}]
+PATTERN = {"Test": [{"weekday": 0, "start": "08:00", "end": "19:00", "label": "Consultations"}]}
+CONFLICTS = [{"date": d(2), "member": "Test", "kind": "depose", "detail": "Dépose Léa 08:00 · consultations 08:00-19:00"}]
+SENT = []
+FAMILY = [{"name": "Test", "color": "#F2A65A", "initial": "T"}, {"name": "Julie", "color": "#7FB7E6", "initial": "J"}]
+def dashboard(): return {"date": d(0), "family": FAMILY, "events": events(), "tasks": {"late": S["tasks"][:1], "today": [], "week": S["tasks"][1:], "no_date": []}, "reminders": [], "chores": [], "routines": [], "messages": [],
+    "shopping": [i["title"] for i in S["shopping"] if not i["done"]], "maintenance": S["maint"], "renewals": DOCS[:1], "trips": S["trips"], "load": [], "warnings": [],
+    "mails_actionable": 1, "decisions_count": len(DEC), "bills": [b for b in BILLS if not b["paid"]], "conflicts": CONFLICTS}
 
 class H(SimpleHTTPRequestHandler):
     def __init__(s, *a, **k): super().__init__(*a, directory=str(ROOT), **k)
@@ -36,7 +53,12 @@ class H(SimpleHTTPRequestHandler):
         if p == "/api/health": return s.send_json({"status": "ok", "demo": True, "version": "mock"})
         if s.headers.get("Authorization") != "Bearer demo": return s.send_json({"detail": "unauthorized"}, 401)
         n = int(s.headers.get("Content-Length") or 0); body = json.loads(s.rfile.read(n) or b"{}") if n else {}
-        R = {"/api/me": lambda: ME, "/api/today": today, "/api/sync": sync, "/api/calendar": events, "/api/mails": lambda: MAILS,
+        R = {"/api/dashboard": dashboard, "/api/childcare": lambda: [{"date": d(2), "child": "Léa", "drop_by": "Test", "pick_by": "Julie", "place": "Crèche", "exception": False}],
+             "/api/family": lambda: FAMILY, "/api/decisions": lambda: [x for x in DEC if x["status"] == "pending"], "/api/bills": lambda: [b for b in BILLS if not b["paid"]],
+             "/api/pro/pattern": lambda: PATTERN, "/api/conflicts": lambda: CONFLICTS,
+             "/api/pro/exceptions": lambda: [{"member": "Paul", "date": "2026-12-08", "start": "08:00", "end": "20:00", "label": "Garde", "off": False}],
+             "/api/stats/mail": lambda: {"received": 140, "auto_sorted": 131, "decisions": 22, "done": 18, "sent": 9, "ignored": 4, "by_category": {"pub": 61, "info": 40}, "est_minutes_saved": 95},
+             "/api/me": lambda: ME, "/api/today": today, "/api/sync": sync, "/api/calendar": events, "/api/mails": lambda: MAILS,
              "/api/documents/expiring": lambda: DOCS[:1], "/api/house/items": lambda: ITEMS, "/api/house/maintenance": lambda: S["maint"]}
         if method == "GET":
             if p in R: return s.send_json(R[p]())
@@ -47,6 +69,24 @@ class H(SimpleHTTPRequestHandler):
                 return s.send_json([x for x in DOCS if t in x["title"].lower()])
             if p == "/api/trips": return s.send_json(S["trips"])
         else:
+            m = re.fullmatch(r"/api/decisions/(\d+)/(accept|send|regenerate|ignore)", p)
+            if m:
+                x = next((y for y in DEC if y["id"] == int(m[1])), None)
+                if not x: return s.send_json({"detail": "not found"}, 404)
+                if m[2] == "send":
+                    if body.get("confirm") is not True: return s.send_json({"detail": "confirm required"}, 400)
+                    SENT.append(body)
+                if m[2] == "regenerate": x["proposal"] = {"draft": "Bonjour,\n\n(Version refaite : " + body.get("instructions", "") + ")\n\nCordialement"}; return s.send_json(x)
+                if m[2] != "regenerate": x["status"] = {"accept": "done", "send": "sent", "ignore": "ignored"}[m[2]]
+                return s.send_json({**x, "result": {"ok": True}})
+            if p == "/api/decisions/refresh": return s.send_json({"new": 0})
+            if p == "/api/bills": b = {"id": len(BILLS) + 1, "label": body.get("label"), "amount": body.get("amount"), "due": body.get("due"), "recurrence": body.get("recurrence"), "paid": False, "source": "manuel", "days_left": 5}; BILLS.append(b); return s.send_json(b)
+            m = re.fullmatch(r"/api/bills/(\d+)/paid", p)
+            if m:
+                for b in BILLS:
+                    if b["id"] == int(m[1]): b["paid"] = True
+                return s.send_json({"ok": True})
+            if p == "/api/pro/exception": return s.send_json(body)
             if p == "/api/tasks": t = {"id": len(S["tasks"]) + 1, "title": body.get("title", ""), "due": body.get("due"), "done": False, "list": "Tâches"}; S["tasks"].append(t); return s.send_json(t)
             m = re.fullmatch(r"/api/(tasks|shopping)/(\d+)/done", p)
             if m:
@@ -74,8 +114,13 @@ class H(SimpleHTTPRequestHandler):
         s.send_json({"detail": "not found"}, 404)
     def do_GET(s): s.api("GET") if s.path.startswith("/api/") else super().do_GET()
     def do_POST(s): s.api("POST")
+    def do_PUT(s):
+        if s.path.split("?")[0] == "/api/pro/pattern":
+            n = int(s.headers.get("Content-Length") or 0); PATTERN.clear(); PATTERN.update(json.loads(s.rfile.read(n) or b"{}")); return s.send_json(PATTERN)
+        s.send_json({"detail": "not found"}, 404)
+    def do_DELETE(s): s.send_json({"ok": True})
     def end_headers(s):
-        s.send_header("Content-Security-Policy", "default-src 'self'"); s.send_header("Cache-Control", "no-cache"); super().end_headers()
+        s.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"); s.send_header("Cache-Control", "no-cache"); super().end_headers()
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
