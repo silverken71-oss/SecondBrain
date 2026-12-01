@@ -7,6 +7,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .family import parse_family
+
 log = logging.getLogger("secondbrain.config")
 
 ROLES = ("ecran", "enfant", "adulte", "admin")
@@ -39,6 +41,12 @@ class Settings:
     claude_model: str = "claude-sonnet-5-5"
     scheduler: bool = True
     web_dir: Path | None = None
+    family: str = ""  # SB_FAMILY: "Nom" or "Nom:#RRGGBB", comma separated
+
+    @property
+    def family_members(self) -> list[dict]:
+        """[{name, color, initial}] from SB_FAMILY, else SB_USERS names, else the demo family."""
+        return parse_family(self.family, self.users, self.demo)
 
     @property
     def db_path(self) -> str:
@@ -101,4 +109,5 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         claude_model=e.get("SB_CLAUDE_MODEL", "claude-sonnet-5-5"),
         scheduler=e.get("SB_SCHEDULER", "1") != "0",
         web_dir=Path(web) if web else None,
+        family=e.get("SB_FAMILY", ""),
     )

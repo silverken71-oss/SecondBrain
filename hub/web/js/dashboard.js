@@ -77,7 +77,7 @@ export async function dashboard(el, rerender) {
   // Colonne de droite : bloc-notes des courses + fiches
   const shopping = h('a', { class: 'notepad', href: '#/courses', 'aria-label': 'Liste de courses' },
     h('h2', null, 'Courses ', h('span', { class: 'tally' }, String((d.shopping || []).length))),
-    (d.shopping || []).length ? h('ul', null, ...d.shopping.slice(0, 9).map((s) => h('li', null, s)), d.shopping.length > 9 ? h('li', { class: 'more' }, `… et ${d.shopping.length - 9} autres`) : null)
+    (d.shopping || []).length ? h('ul', null, ...d.shopping.slice(0, 8).map((s) => h('li', null, s)), d.shopping.length > 8 ? h('li', { class: 'more' }, `… et ${d.shopping.length - 8} autres`) : null)
       : h('p', null, 'Rien à acheter.'));
   const card = (cls, title, rows) => rows.length ? h('section', { class: 'index ' + cls }, h('h2', null, title), h('ul', null, ...rows)) : null;
   const house = card('house', '🏠 Maison', (d.maintenance || []).map((m) => h('li', { class: (m.days_left ?? inDays(m.next_due)) < 0 ? 'late' : '' }, h('span', null, m.title), h('em', null, whenLabel(m.days_left ?? inDays(m.next_due))))));
@@ -85,8 +85,12 @@ export async function dashboard(el, rerender) {
   const trips = card('trip', '✈️ Prochain départ', (d.trips || []).map((v) => h('li', null, h('span', null, v.title), h('em', null, whenLabel(inDays(v.start))))));
   const mail = d.mails_actionable ? h('p', { class: 'envelope' }, h('strong', null, String(d.mails_actionable)), ' mail(s) attendent une réponse — à traiter sur le téléphone') : null;
 
+  // Sur l'iMac, la légende va dans l'en-tête (gain de place)
+  const top = document.querySelector('.kiosk header.top');
+  top?.querySelector('.legend')?.remove();
+  if (top && legend) top.insertBefore(legend, top.querySelector('.clock'));
   el.append(
-    h('header', { class: 'bhead' }, legend),
+    ...(top ? [] : [h('header', { class: 'bhead' }, legend)]),
     ...(d.warnings?.length ? [h('p', { class: 'chalk-warn' }, 'Certaines données sont indisponibles.')] : []),
     week,
     h('div', { class: 'bmain' },
@@ -96,6 +100,6 @@ export async function dashboard(el, rerender) {
       h('aside', { class: 'side' }, shopping, house, papers, trips, mail)));
 
   // Couleurs : appliquées en JS (la CSP interdit les attributs style=)
-  el.querySelectorAll('[data-c]').forEach((n) => n.style.setProperty('--pc', n.dataset.c));
+  [el, legend].filter(Boolean).forEach((root) => root.querySelectorAll('[data-c]').forEach((n) => n.style.setProperty('--pc', n.dataset.c)));
   el.querySelectorAll('[data-tilt]').forEach((n) => n.style.setProperty('--tilt', n.dataset.tilt));
 }

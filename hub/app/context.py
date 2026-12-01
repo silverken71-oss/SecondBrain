@@ -51,13 +51,13 @@ def build_context(settings: Settings, clock: Callable[[], datetime] | None = Non
     if settings.demo:
         if not db.list_house_items():
             seed_demo_db(db, today)
-        return AppContext(settings, db, DemoTaskStore(today), DemoCalendar(today), DemoDocuments(today),
+        return AppContext(settings, db, DemoTaskStore(today, settings.family_members), DemoCalendar(today), DemoDocuments(today),
                           demo_mailboxes(today), DemoNotifier(), router, clock)
 
     dav_url = caldav_url(settings.nextcloud_url, settings.caldav_url)
     client = make_client(dav_url, settings.nextcloud_user, settings.nextcloud_password) \
         if dav_url and settings.nextcloud_user else None
-    tasks = CalDavTaskStore(client) if client else Unconfigured("Serveur de tâches (CalDAV)")
+    tasks = CalDavTaskStore(client, settings.family_members) if client else Unconfigured("Serveur de tâches (CalDAV)")
     stores = []
     if client:
         stores.append(CalDavCalendarStore(client))

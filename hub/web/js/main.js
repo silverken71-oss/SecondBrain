@@ -69,6 +69,7 @@ async function route() {
   if (!api.state.me) { try { api.state.me = await api.get('/me'); } catch (e) { if (e instanceof api.AuthError) return authFail(); api.state.me = { name: '', role: 'adulte' }; } }
   const adultOnly = ['mails', 'documents', 'maison', 'voyages'];
   const eff = isChild() && adultOnly.includes(name) ? 'today' : name;
+  if (eff !== 'tableau') document.querySelector('header.top .legend')?.remove();
   renderNav(cur); $('title').textContent = TITLES[eff] || 'SecondBrain';
   if (KIOSK && eff === 'tableau') $('title').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase());
   document.title = 'SecondBrain · ' + $('title').textContent;

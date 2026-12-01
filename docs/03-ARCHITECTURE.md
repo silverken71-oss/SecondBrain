@@ -88,8 +88,9 @@ Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:ro
 | GET | `/api/me` | enfant | `{name, role}` |
 | GET | `/api/today` | enfant | `{date, events[], tasks_due[], reminders[], shopping_count, mails_actionable, expiring_docs[], maintenance_due[]}` |
 | GET | `/api/dashboard` | ecran | vue d'ensemble : `{events (7 j), tasks{late,today,week,no_date}, reminders, shopping[str], maintenance, renewals[{title,expires}], trips, mails_actionable}` — écran partagé : titres et dates seulement |
-| GET | `/api/tasks?list=Tâches` | enfant | `[{id, title, due, done, list}]` |
-| POST | `/api/tasks` `{title, due?, list?}` | enfant | tâche |
+| GET | `/api/tasks?list=Tâches` | enfant | `[{id, title, due, done, list, categories[], who}]` (`who` = membre de la famille ou null, via CATEGORIES ou « (Nom) » ; événements : `who` aussi) |
+| POST | `/api/tasks` `{title, due?, list?, who?}` | enfant | tâche (`who` doit être un membre, sinon 422) |
+| GET | `/api/family` | enfant | `[{name, color, initial}]` (`SB_FAMILY`, aussi dans `/api/dashboard` et `/api/sync`) |
 | POST | `/api/tasks/{id}/done` | enfant | tâche |
 | GET | `/api/shopping` | enfant | `[{id, title, done, links[]}]` (liens de recherche marchands) |
 | POST | `/api/shopping` `{items:[str]}` | enfant | liste |

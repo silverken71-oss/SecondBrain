@@ -5,6 +5,7 @@ import itertools
 import logging
 from datetime import date, datetime, time, timedelta
 
+from ..family import task_who
 from ..timeutil import TZ, as_date, parse_iso, to_iso
 from .base import ConnectorError
 
@@ -18,46 +19,64 @@ def _dt(d: date, h: int, m: int = 0) -> datetime:
 class DemoTaskStore:
     LISTS = ("Tâches", "Courses", "Rappels")
 
-    def __init__(self, today: date):
+    def __init__(self, today: date, family: list[dict] | None = None):
+        self._family = family or []
         self._seq = itertools.count(1)
         self._tasks: list[dict] = []
         d = timedelta
-        for t, due in [
-            ("Nettoyer la gouttière", today + d(days=5)),
-            ("Rendre les livres à la médiathèque", today),
-            ("Prendre rendez-vous chez le dentiste", today + d(days=3)),
-            ("Inscrire Léa au judo", today + d(days=9)),
-            ("Trier les papiers du bureau", None),
+        for t, due, cats in [
+            ("Nettoyer la gouttière", today + d(days=5), ["Paul"]),
+            ("Rendre les livres à la médiathèque", today, ["Claire"]),
+            ("Prendre rendez-vous chez le dentiste", today + d(days=3), []),
+            ("Inscrire Léa au judo", today + d(days=9), ["Claire"]),
+            ("Trier les papiers du bureau", None, []),
         ]:
-            self._add(t, to_iso(due), "Tâches")
+            self._add(t, to_iso(due), "Tâches", cats)
         for t in ["Lait", "Œufs", "Pain", "Pommes", "Lessive", "Yaourts nature"]:
             self._add(t, None, "Courses")
-        self._add("Payer la taxe foncière", to_iso(today + d(days=20)), "Rappels")
-        self._add("Appeler le garage", to_iso(_dt(today + d(days=1), 9)), "Rappels")
+        self._add("Payer la taxe foncière", to_iso(today + d(days=20)), "Rappels", ["Paul"])
+        self._add("Appeler le garage", to_iso(_dt(today + d(days=1), 9)), "Rappels", ["Claire"])
         self._add("Renouveler l'assurance habitation", to_iso(today + d(days=10)), "Rappels")
+        for t, due, cats in [
+            ("Payer la cantine", today - d(days=2), ["Claire"]),
+            ("Réparer le vélo de Léa", today - d(days=1), ["Paul"]),
+            ("Ranger sa chambre", today, ["Léa"]),
+            ("Sortir les poubelles", today, ["Paul"]),
+            ("Préparer le sac de piscine", today + d(days=1), ["Léa"]),
+            ("Appeler le plombier", today + d(days=2), []),
+            ("Signer le carnet de correspondance", today + d(days=4), ["Claire"]),
+        ]:
+            self._add(t, to_iso(due), "Tâches", cats)
+        self._add("Chercher le colis au relais", to_iso(today + d(days=2)), "Rappels", ["Léa"])
 
-    def _add(self, title, due, list_name) -> dict:
+    def _add(self, title, due, list_name, categories=None) -> dict:
         t = {"id": f"demo-{next(self._seq)}", "title": title, "due": due, "done": False,
-             "list": list_name}
+             "list": list_name, "categories": list(categories or [])}
         self._tasks.append(t)
         return t
+
+    def _public(self, t: dict) -> dict:
+        d = dict(t)
+        if t["list"] != "Courses":
+            d["who"] = task_who(self._family, t["categories"], t["title"])
+        return d
 
     def list_lists(self) -> list[str]:
         return list(self.LISTS)
 
     def list_tasks(self, list_name: str) -> list[dict]:
-        return [dict(t) for t in self._tasks if t["list"] == list_name]
+        return [self._public(t) for t in self._tasks if t["list"] == list_name]
 
-    def add_task(self, title, due=None, list_name="Tâches", reminder=False) -> dict:
+    def add_task(self, title, due=None, list_name="Tâches", reminder=False, who=None) -> dict:
         if list_name not in self.LISTS:
             raise ConnectorError(f"Liste inconnue : {list_name}.")
-        return dict(self._add(title, due, list_name))
+        return self._public(self._add(title, due, list_name, [who] if who and list_name != "Courses" else []))
 
     def complete_task(self, task_id: str) -> dict:
         for t in self._tasks:
             if t["id"] == task_id:
                 t["done"] = True
-                return dict(t)
+                return self._public(t)
         raise ConnectorError("Tâche introuvable.")
 
 

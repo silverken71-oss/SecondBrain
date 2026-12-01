@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 import icalendar
 
+from ..family import task_who
 from ..timeutil import TZ, parse_iso, to_iso
 from .base import ConnectorError
 
@@ -42,7 +43,8 @@ def _norm_dt(v) -> str | None:
     return to_iso(v)
 
 
-def build_vtodo(title: str, due: str | None, reminder: bool, uid: str | None = None) -> str:
+def build_vtodo(title: str, due: str | None, reminder: bool, uid: str | None = None,
+                categories: list[str] | None = None) -> str:
     """Serialize a VTODO (with DUE and, for reminders, a VALARM) to iCalendar text."""
     cal = icalendar.Calendar()
     cal.add("prodid", "-//SecondBrain Hub//FR")
@@ -52,6 +54,8 @@ def build_vtodo(title: str, due: str | None, reminder: bool, uid: str | None = N
     todo.add("summary", title)
     todo.add("dtstamp", datetime.now(timezone.utc))
     todo.add("status", "NEEDS-ACTION")
+    if categories:
+        todo.add("categories", list(categories))
     due_v = parse_iso(due)
     if due_v is not None:
         todo.add("due", due_v)
@@ -66,22 +70,38 @@ def build_vtodo(title: str, due: str | None, reminder: bool, uid: str | None = N
     return cal.to_ical().decode()
 
 
-def _todo_to_dict(obj, list_name: str) -> dict:
+def _categories(comp) -> list[str]:
+    raw = comp.get("CATEGORIES")
+    if raw is None:
+        return []
+    out: list[str] = []
+    for item in raw if isinstance(raw, list) else [raw]:
+        cats = getattr(item, "cats", None)
+        out.extend(str(c) for c in cats) if cats is not None else out.append(str(item))
+    return out
+
+
+def _todo_to_dict(obj, list_name: str, family: list[dict] | None = None) -> dict:
     comp = obj.icalendar_component
-    return {
+    d = {
         "id": str(comp.get("UID")),
         "title": str(comp.get("SUMMARY", "")),
         "due": _norm_dt(_py(comp.get("DUE"))) if comp.get("DUE") else None,
         "done": str(comp.get("STATUS", "")).upper() == "COMPLETED",
         "list": list_name,
+        "categories": _categories(comp),
     }
+    if list_name != "Courses":
+        d["who"] = task_who(family or [], d["categories"], d["title"])
+    return d
 
 
 class CalDavTaskStore:
     LISTS = ("Tâches", "Courses", "Rappels")
 
-    def __init__(self, client):
+    def __init__(self, client, family: list[dict] | None = None):
         self._client = client
+        self._family = family or []
 
     def _calendars(self) -> dict:
         try:
@@ -105,16 +125,20 @@ class CalDavTaskStore:
             todos = cal.todos(include_completed=True)
         except Exception as exc:
             raise ConnectorError("Le serveur de tâches est injoignable.") from exc
-        return [_todo_to_dict(t, list_name) for t in todos]
+        return [_todo_to_dict(t, list_name, self._family) for t in todos]
 
-    def add_task(self, title, due=None, list_name="Tâches", reminder=False) -> dict:
+    def add_task(self, title, due=None, list_name="Tâches", reminder=False, who=None) -> dict:
         cal = self._cal(list_name)
         uid = str(uuid.uuid4())
+        cats = [who] if who and list_name != "Courses" else []
         try:
-            cal.save_todo(ical=build_vtodo(title, due, reminder, uid))
+            cal.save_todo(ical=build_vtodo(title, due, reminder, uid, cats))
         except Exception as exc:
             raise ConnectorError("Impossible d'enregistrer la tâche sur le serveur CalDAV.") from exc
-        return {"id": uid, "title": title, "due": due, "done": False, "list": list_name}
+        d = {"id": uid, "title": title, "due": due, "done": False, "list": list_name, "categories": cats}
+        if list_name != "Courses":
+            d["who"] = task_who(self._family, cats, title)
+        return d
 
     def complete_task(self, task_id: str) -> dict:
         for name, cal in self._calendars().items():
@@ -123,7 +147,7 @@ class CalDavTaskStore:
             for t in cal.todos(include_completed=False):
                 if str(t.icalendar_component.get("UID")) == task_id:
                     t.complete()
-                    d = _todo_to_dict(t, name)
+                    d = _todo_to_dict(t, name, self._family)
                     d["done"] = True
                     return d
         raise ConnectorError("Tâche introuvable.")

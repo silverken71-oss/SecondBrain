@@ -17,6 +17,7 @@ from . import __version__, services
 from .auth import Principal, require
 from .config import Settings, load_settings
 from .connectors.base import ConnectorError
+from .family import find_member
 from .context import AppContext, build_context
 from .scheduler import scheduler_loop
 
@@ -35,6 +36,7 @@ class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     due: str | None = None
     list: str = "Tâches"
+    who: str | None = None
 
 
 class ShoppingIn(BaseModel):
@@ -115,6 +117,10 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     def me(user: Principal = Child):
         return {"name": user.name, "role": user.role}
 
+    @app.get("/api/family")
+    def family(user: Principal = Child):
+        return ctx.settings.family_members
+
     @app.get("/api/dashboard")
     def dashboard(user: Principal = Child):
         return services.build_dashboard(ctx, user.role)
@@ -136,7 +142,15 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     def add_task(body: TaskIn, user: Principal = Child):
         if user.is_child and body.list not in ("Tâches", "Courses"):
             raise HTTPException(403, "Accès refusé : les comptes enfants ne peuvent créer que leurs tâches.")
-        task = ctx.tasks.add_task(body.title.strip(), body.due, body.list, reminder=body.list == "Rappels")
+        who = None
+        if body.who and body.who.strip():
+            who = find_member(ctx.settings.family_members, body.who)
+            if who is None:
+                raise HTTPException(422, f"« {body.who.strip()} » n'est pas un membre de la famille.")
+        if body.list == "Courses":
+            who = None
+        task = ctx.tasks.add_task(body.title.strip(), body.due, body.list, reminder=body.list == "Rappels",
+                                  who=who)
         ctx.db.set_task_owner(task["id"], user.name)
         return task
 
@@ -170,7 +184,7 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     @app.get("/api/calendar")
     def calendar(days: int = Query(7, ge=1, le=90), user: Principal = Child):
         start = ctx.clock().date()
-        return ctx.calendar.list_events(start, start + timedelta(days=days))
+        return services.with_who(ctx, ctx.calendar.list_events(start, start + timedelta(days=days)))
 
     # ------------------------------------------------------------------ mails
     @app.get("/api/mails")

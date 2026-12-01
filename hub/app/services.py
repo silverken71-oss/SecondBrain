@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from .ai.router import FALLBACK_REPLY, classify_sensitivity
 from .commands.parser import ParsedCommand, parse_command
 from .connectors.base import ConnectorError
+from .family import event_who, extract_assignee
 from .context import AppContext
 from .shopping import shopping_links
 from .timeutil import as_date, to_iso
@@ -37,6 +38,12 @@ def _due_date(task: dict) -> date | None:
     return as_date(task.get("due")) if task.get("due") else None
 
 
+def with_who(ctx: AppContext, events: list[dict]) -> list[dict]:
+    """Add "who" (family member or None) to calendar events."""
+    fam = ctx.settings.family_members
+    return [{**e, "who": event_who(fam, e.get("calendar"), e.get("title", ""))} for e in events]
+
+
 def shopping_items(ctx: AppContext) -> list[dict]:
     items = ctx.tasks.list_tasks("Courses")
     items.sort(key=lambda t: t["done"])
@@ -61,7 +68,7 @@ def build_today(ctx: AppContext, role: str) -> dict:
     c = Collector()
     adult = role not in ("enfant", "ecran")
 
-    events = c.safe("Agenda", lambda: ctx.calendar.list_events(today, today), [])
+    events = c.safe("Agenda", lambda: with_who(ctx, ctx.calendar.list_events(today, today)), [])
     for err in getattr(ctx.calendar, "last_errors", []):
         c.warnings.append(f"Agenda : {err}")
     tasks = c.safe("Tâches", lambda: ctx.tasks.list_tasks("Tâches"), [])
@@ -97,7 +104,7 @@ def build_dashboard(ctx: AppContext, role: str) -> dict:
     c = Collector()
     show_family_admin = role in ("ecran", "adulte", "admin")
 
-    events = c.safe("Agenda", lambda: ctx.calendar.list_events(today, week - timedelta(days=1)), [])
+    events = c.safe("Agenda", lambda: with_who(ctx, ctx.calendar.list_events(today, week - timedelta(days=1))), [])
     for err in getattr(ctx.calendar, "last_errors", []):
         c.warnings.append(f"Agenda : {err}")
     tasks = [t for t in c.safe("Tâches", lambda: ctx.tasks.list_tasks("Tâches"), []) if not t["done"]]
@@ -125,7 +132,8 @@ def build_dashboard(ctx: AppContext, role: str) -> dict:
     return {"date": today.isoformat(), "now": to_iso(now), "events": events,
             "tasks": {"late": late, "today": due_today, "week": this_week, "no_date": no_date[:8]},
             "reminders": reminders, "shopping": shop, "maintenance": house, "renewals": renewals,
-            "trips": trips, "mails_actionable": mails, "warnings": c.warnings}
+            "trips": trips, "mails_actionable": mails, "family": ctx.settings.family_members,
+            "warnings": c.warnings}
 
 
 def build_sync(ctx: AppContext, role: str) -> dict:
@@ -139,8 +147,9 @@ def build_sync(ctx: AppContext, role: str) -> dict:
         "tasks": {name: c.safe(name, lambda n=name: ctx.tasks.list_tasks(n), [])
                   for name in ("Tâches", "Rappels")},
         "shopping": c.safe("Courses", lambda: shopping_items(ctx), []),
-        "calendar": c.safe("Agenda", lambda: ctx.calendar.list_events(today, today + timedelta(days=14)), []),
+        "calendar": c.safe("Agenda", lambda: with_who(ctx, ctx.calendar.list_events(today, today + timedelta(days=14))), []),
         "house_items": ctx.db.list_house_items(),
+        "family": ctx.settings.family_members,
     }
     if adult:
         data["maintenance"] = ctx.db.list_maintenance()
@@ -200,9 +209,36 @@ def _parse_with_ai_fallback(ctx: AppContext, text: str, now) -> ParsedCommand:
     return parsed
 
 
+TASK_INTENTS = ("tache.creer", "rappel.creer")
+
+
+def _assign(ctx: AppContext, parsed: ParsedCommand, text: str, now) -> ParsedCommand:
+    """Detect "pour Nom", "Nom doit ...", "Nom : ...", "à Nom de ..." (family members only)."""
+    fam = ctx.settings.family_members
+    if parsed.intent == "inconnu":
+        who, rest = extract_assignee(text, fam)
+        if not who:
+            return parsed
+        again = parse_command("Tâche : " + rest, now)
+        if again.intent != "tache.creer":
+            return parsed
+        again.params["who"] = who
+        again.preview += f" (pour {who})"
+        return again
+    if parsed.intent in TASK_INTENTS:
+        old = parsed.params["title"]
+        who, title = extract_assignee(old, fam)
+        if who:
+            parsed.params = {**parsed.params, "title": title, "who": who}
+            parsed.preview = parsed.preview.replace(old, title, 1) + f" (pour {who})"
+    return parsed
+
+
 def run_command(ctx: AppContext, user, text: str, dry_run: bool) -> dict:
     now = ctx.clock()
-    parsed = _parse_with_ai_fallback(ctx, text, now)
+    parsed = _assign(ctx, parse_command(text, now), text, now)
+    if parsed.intent == "inconnu":
+        parsed = _assign(ctx, _parse_with_ai_fallback(ctx, text, now), text, now)
     intent = parsed.intent
     # Shopping runs directly (contract exception); everything else needs dry_run=False.
     execute = intent != "inconnu" and (intent == "courses.ajouter" or not dry_run)
@@ -222,9 +258,10 @@ def _execute(ctx: AppContext, user, p: ParsedCommand) -> dict:
     if p.intent == "courses.ajouter":
         return {"added": [ctx.tasks.add_task(i, None, "Courses") for i in prm["items"]]}
     if p.intent == "rappel.creer":
-        return {"task": ctx.tasks.add_task(prm["title"], prm["due"], "Rappels", reminder=True)}
+        return {"task": ctx.tasks.add_task(prm["title"], prm["due"], "Rappels", reminder=True,
+                                          who=prm.get("who"))}
     if p.intent == "tache.creer":
-        t = ctx.tasks.add_task(prm["title"], prm["due"], "Tâches")
+        t = ctx.tasks.add_task(prm["title"], prm["due"], "Tâches", who=prm.get("who"))
         ctx.db.set_task_owner(t["id"], user.name)
         return {"task": t}
     if p.intent == "note.creer":
