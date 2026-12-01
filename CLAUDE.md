@@ -14,7 +14,7 @@ Assistant de vie familial auto-hébergé (Nextcloud + Paperless-ngx + Hub FastAP
 
 ## Règles non négociables
 1. Données SENSIBLES (identité, santé, banque, impôts, enfants) : jamais vers une IA cloud. Ollama local ou rien.
-2. Mails : brouillons uniquement. Jamais d'envoi automatique. Aucun paiement ni réservation automatique.
+2. Mails : brouillons préparés automatiquement. Envoi UNIQUEMENT après un clic explicite « Valider et envoyer » de l'adulte propriétaire de la boîte. Jamais d'envoi automatique. Aucun paiement ni réservation automatique. Aucune donnée de patient dans le système (agenda pro = plages de travail seulement).
 3. Aucun secret dans Git (`.env` ignoré). Exemple : `*.env.example`.
 4. Textes pour la famille : français simplifié (skill `sb-francais-simple`).
 5. Toute modification de l'API : mettre à jour `docs/03-ARCHITECTURE.md` et les tests.
