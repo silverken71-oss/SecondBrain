@@ -1,0 +1,305 @@
+# SecondBrain - infrastructure auto-hébergée (voir docs/04-INSTALLATION.md)
+# Lancer : docker compose up -d          (sans IA locale)
+#          docker compose --profile ia up -d   (avec Ollama)
+name: secondbrain
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+networks:
+  interne:   # aucun accès direct depuis l'extérieur
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  ollama_models:
+
+services:
+  # ---------- Nextcloud ----------
+  nc-db:
+    <<: *defaults
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: ${NC_DB_PASSWORD:?définir NC_DB_PASSWORD}
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/postgres-nc:/var/lib/postgresql/data
+    networks: [interne]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nextcloud -d nextcloud"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  nc-redis:
+    <<: *defaults
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${NC_REDIS_PASSWORD:?définir NC_REDIS_PASSWORD}", "--save", ""]
+    networks: [interne]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASS\" --no-auth-warning ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASS: ${NC_REDIS_PASSWORD}
+
+  nextcloud:
+    <<: *defaults
+    image: nextcloud:31-apache
+    depends_on:
+      nc-db: { condition: service_healthy }
+      nc-redis: { condition: service_healthy }
+    environment:
+      POSTGRES_HOST: nc-db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: ${NC_DB_PASSWORD}
+      REDIS_HOST: nc-redis
+      REDIS_HOST_PASSWORD: ${NC_REDIS_PASSWORD}
+      NEXTCLOUD_ADMIN_USER: ${NC_ADMIN_USER:-admin}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NC_ADMIN_PASSWORD:?définir NC_ADMIN_PASSWORD}
+      NEXTCLOUD_TRUSTED_DOMAINS: cloud.${TS_HOST:?définir TS_HOST}
+      OVERWRITEHOST: cloud.${TS_HOST}
+      OVERWRITEPROTOCOL: https
+      OVERWRITECLIURL: https://cloud.${TS_HOST}
+      TRUSTED_PROXIES: 172.16.0.0/12 10.0.0.0/8
+      PHP_MEMORY_LIMIT: 512M
+      PHP_UPLOAD_LIMIT: 2G
+      APACHE_DISABLE_REWRITE_IP: "1"
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/nextcloud/html:/var/www/html
+      - ${SB_DATA_ROOT:-./data}/nextcloud/data:/var/www/html/data
+    networks: [interne]
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H 'Host: cloud.${TS_HOST}' http://localhost/status.php | grep -q '\"installed\":true'"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  nextcloud-cron:
+    <<: *defaults
+    image: nextcloud:31-apache
+    entrypoint: /cron.sh
+    depends_on:
+      nextcloud: { condition: service_healthy }
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/nextcloud/html:/var/www/html
+      - ${SB_DATA_ROOT:-./data}/nextcloud/data:/var/www/html/data
+    networks: [interne]
+    mem_limit: 512m
+
+  # ---------- Paperless-ngx ----------
+  pl-db:
+    <<: *defaults
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${PL_DB_PASSWORD:?définir PL_DB_PASSWORD}
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/postgres-pl:/var/lib/postgresql/data
+    networks: [interne]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  pl-redis:
+    <<: *defaults
+    image: redis:7-alpine
+    command: ["redis-server", "--save", ""]
+    networks: [interne]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  tika:
+    <<: *defaults
+    image: apache/tika:3.0.0.0
+    networks: [interne]
+    mem_limit: 768m
+
+  gotenberg:
+    <<: *defaults
+    image: gotenberg/gotenberg:8
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=file:///tmp/.*"
+    networks: [interne]
+    mem_limit: 768m
+
+  paperless:
+    <<: *defaults
+    image: ghcr.io/paperless-ngx/paperless-ngx:2
+    depends_on:
+      pl-db: { condition: service_healthy }
+      pl-redis: { condition: service_healthy }
+      tika: { condition: service_started }
+      gotenberg: { condition: service_started }
+    environment:
+      PAPERLESS_REDIS: redis://pl-redis:6379
+      PAPERLESS_DBHOST: pl-db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: ${PL_DB_PASSWORD}
+      PAPERLESS_SECRET_KEY: ${PL_SECRET_KEY:?définir PL_SECRET_KEY}
+      PAPERLESS_URL: https://docs.${TS_HOST}
+      PAPERLESS_ALLOWED_HOSTS: docs.${TS_HOST},paperless
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: https://docs.${TS_HOST}
+      PAPERLESS_TIME_ZONE: ${SB_TZ:-Europe/Paris}
+      PAPERLESS_OCR_LANGUAGE: fra
+      PAPERLESS_OCR_LANGUAGES: fra
+      PAPERLESS_TIKA_ENABLED: "1"
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+      PAPERLESS_CONSUMER_RECURSIVE: "true"
+      PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS: "false"
+      PAPERLESS_CONSUMER_POLLING: "30"
+      PAPERLESS_CONSUMER_DELETE_DUPLICATES: "true"
+      PAPERLESS_FILENAME_FORMAT: "{{ tag_list }}/{{ correspondent }}/{{ created_year }}/{{ created_year }}-{{ created_month }}-{{ created_day }} {{ title }}"
+      PAPERLESS_ADMIN_USER: ${PL_ADMIN_USER:-admin}
+      PAPERLESS_ADMIN_PASSWORD: ${PL_ADMIN_PASSWORD:?définir PL_ADMIN_PASSWORD}
+      PAPERLESS_TASK_WORKERS: "1"
+      PAPERLESS_THREADS_PER_WORKER: "2"
+      # 33 = utilisateur www-data de Nextcloud : lit et range les fichiers déposés
+      USERMAP_UID: "33"
+      USERMAP_GID: "33"
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/paperless/data:/usr/src/paperless/data
+      - ${SB_DATA_ROOT:-./data}/paperless/media:/usr/src/paperless/media
+      - ${SB_DATA_ROOT:-./data}/paperless/export:/usr/src/paperless/export
+      # Dossier Nextcloud « À classer » d'un utilisateur (voir SB_CONSUME_DIR dans .env)
+      - ${SB_CONSUME_DIR:?définir SB_CONSUME_DIR}:/usr/src/paperless/consume
+    networks: [interne]
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-S", "--max-time", "3", "http://localhost:8000"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  # ---------- Hub ----------
+  hub:
+    <<: *defaults
+    build:
+      context: ../hub
+      dockerfile: Dockerfile
+    image: secondbrain-hub:local
+    environment:
+      SB_DEMO: ${SB_DEMO:-0}
+      SB_DATA_DIR: /data
+      SB_USERS: ${SB_USERS:?définir SB_USERS}
+      SB_TZ: ${SB_TZ:-Europe/Paris}
+      SB_CALDAV_URL: http://nextcloud/remote.php/dav
+      SB_CALDAV_USER: ${SB_CALDAV_USER:-}
+      SB_CALDAV_PASSWORD: ${SB_CALDAV_PASSWORD:-}
+      SB_PAPERLESS_URL: http://paperless:8000
+      SB_PAPERLESS_PUBLIC_URL: https://docs.${TS_HOST}
+      SB_PAPERLESS_TOKEN: ${SB_PAPERLESS_TOKEN:-}
+      SB_NTFY_URL: http://ntfy
+      SB_NTFY_TOPIC: ${SB_NTFY_TOPIC:-secondbrain}
+      SB_NTFY_TOKEN: ${SB_NTFY_TOKEN:-}
+      SB_OLLAMA_URL: ${SB_OLLAMA_URL:-}
+      SB_OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      SB_ICS_URLS: ${SB_ICS_URLS:-}
+      SB_MAIL_ACCOUNTS: ${SB_MAIL_ACCOUNTS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/hub:/data
+    networks: [interne]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/api/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ---------- ntfy ----------
+  ntfy:
+    <<: *defaults
+    image: binwiederhier/ntfy:v2
+    command: ["serve"]
+    environment:
+      NTFY_BASE_URL: https://notif.${TS_HOST}
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      # Permet les notifications instantanées sur iPhone (seul un identifiant de message transite)
+      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
+      TZ: ${SB_TZ:-Europe/Paris}
+    volumes:
+      - ${SB_DATA_ROOT:-./data}/ntfy:/var/lib/ntfy
+    networks: [interne]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 -O- http://localhost/v1/health | grep -q '\"healthy\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  # ---------- Ollama (option : --profile ia) ----------
+  ollama:
+    <<: *defaults
+    profiles: ["ia"]
+    # Ollama n'a pas de version majeure stable : on fixe via OLLAMA_TAG (.env)
+    image: ollama/ollama:${OLLAMA_TAG:-0.12.0}
+    volumes:
+      - ollama_models:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 5m
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    networks: [interne]
+    mem_limit: 6g
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ---------- Caddy : seul service exposé ----------
+  caddy:
+    <<: *defaults
+    image: caddy:2
+    ports:
+      - "${SB_BIND_IP:-127.0.0.1}:443:443"
+      - "${SB_BIND_IP:-127.0.0.1}:80:80"
+    environment:
+      TS_HOST: ${TS_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [interne]
+    depends_on:
+      nextcloud: { condition: service_healthy }
+      paperless: { condition: service_healthy }
+      hub: { condition: service_healthy }
+      ntfy: { condition: service_healthy }
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "caddy", "validate", "--config", "/etc/caddy/Caddyfile"]
+      interval: 30s
+      timeout: 5s
+      retries: 5

@@ -14,3 +14,4 @@ __pycache__/
 .pytest_cache/
 # Graphify cache
 graphify-out/cache/
+*.egg-info/

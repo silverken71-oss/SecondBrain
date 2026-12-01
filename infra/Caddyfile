@@ -1,0 +1,48 @@
+# Caddy - proxy inverse HTTPS. Seul service joignable (via Tailscale).
+# TS_HOST vient du fichier .env (ex. famille.duckdns.org ou pc.tailnet.ts.net).
+#
+# Certificat : "tls internal" = autorité locale de Caddy. Il faut installer son
+# certificat racine sur chaque téléphone (voir docs/04-INSTALLATION.md).
+# Variante sans installation : remplacer "tls internal" par un certificat
+# Tailscale ("tailscale cert") ou un certificat Let's Encrypt par DNS.
+{
+	# Pas de certificat public, pas de mise à jour automatique des noms
+	local_certs
+	admin off
+}
+
+(commun) {
+	tls internal
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+}
+
+cloud.{$TS_HOST} {
+	import commun
+	request_body {
+		max_size 2GB
+	}
+	redir /.well-known/carddav /remote.php/dav 301
+	redir /.well-known/caldav /remote.php/dav 301
+	reverse_proxy nextcloud:80
+}
+
+docs.{$TS_HOST} {
+	import commun
+	reverse_proxy paperless:8000
+}
+
+hub.{$TS_HOST} {
+	import commun
+	reverse_proxy hub:8080
+}
+
+notif.{$TS_HOST} {
+	import commun
+	reverse_proxy ntfy:80
+}
