@@ -9,7 +9,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 exiger_root
 
 COFFRE_USER=coffre
-REPO=/srv/coffre/serveur
+REPO=/srv/coffre/serveur/secondbrain   # --private-repos : le compte « serveur » écrit sous /serveur/
 
 command -v restic >/dev/null || die "restic est absent. Lancez d'abord 01-apres-installation.sh."
 [ -d "$REPO" ] || die "Dépôt introuvable : ${REPO}. Le serveur en ligne n'a encore rien envoyé."

@@ -1,7 +1,7 @@
 # SecondBrain — le deuxième cerveau de la famille
 
 Un seul endroit pour : mails, documents, agenda, tâches, rappels, courses, maison, voyages.
-Hébergé **à la maison**. **0 € par mois**. Partageable avec la famille. Fonctionne **hors ligne**.
+Serveur **en ligne gratuit** (Oracle), accessible **par Tailscale seulement**. L'iMac de la maison sert d'**écran tableau** et de **coffre de sauvegarde**. **0 € par mois**. Partageable avec la famille. Fonctionne **hors ligne**.
 
 ## Comment ça marche
 
@@ -44,7 +44,7 @@ Ouvrir http://localhost:8080 et entrer le code `demo`.
 
 ## Tests
 
-- Backend : `cd hub && .venv/bin/pytest -q` (109 tests)
+- Backend : `cd hub && .venv/bin/pytest -q` (120 tests)
 - Bout en bout (PWA + vrai backend démo) : `cd hub && SB_BACKEND=real node web/dev/smoke.mjs` (18 contrôles)
 - Infra : `docker compose -f infra/docker-compose.yml --env-file infra/.env.example config -q`
 

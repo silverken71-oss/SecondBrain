@@ -6,8 +6,9 @@ Ces actions demandent **vous**. Raison : mot de passe, matériel, ou décision p
 
 | # | Action | Pourquoi je ne peux pas | Temps |
 |---|---|---|---|
-| 1 | Choisir le PC de la maison (8 Go RAM minimum, 16 Go pour l'IA locale) et un disque externe pour les sauvegardes | Matériel physique | — |
-| 2 | Installer Linux + Docker, puis suivre `docs/04-INSTALLATION.md` | Je n'ai pas accès à votre PC | 1 h |
+| 1 | Créer un compte Oracle Cloud (gratuit, carte bancaire de vérification) et la machine du serveur : suivre `docs/10-SERVEUR-EN-LIGNE.md` | Compte et paiement à votre nom | 1 h |
+| 2 | Installer Debian sur l'iMac (écran + coffre de sauvegarde) : suivre `docs/09-IMAC-ETAPE-1.md`. Il faut une clé USB et le téléphone Android en USB | Il faut être devant l'iMac | 1 h 30 |
+| 2 bis | Écrire la **fiche de secours** sur papier (phrase du disque chiffré, mot de passe des sauvegardes, compte Tailscale) et la ranger | Ces secrets ne doivent être nulle part en ligne | 10 min |
 | 3 | Créer un compte Tailscale gratuit. L'installer sur le PC et les 2 téléphones | Compte personnel | 15 min |
 | 4 | Gmail : activer la validation en 2 étapes, créer un **mot de passe d'application** | Connexion à votre compte Google | 5 min |
 | 5 | univ-reims.fr : demander à la DSI le serveur IMAP et si un mot de passe d'application est possible | Règles de l'université | 1 mail |

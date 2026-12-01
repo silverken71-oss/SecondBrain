@@ -6,24 +6,30 @@ On écrit seulement la « colle » : le **Hub** (tableau de bord + consignes + I
 ## 1. Vue d'ensemble
 
 ```
- Téléphones (Android + iPhone) / PC
+ Téléphones (Android + iPhone) / PC / écran iMac
    │  PWA Hub (hors ligne)   Appli Nextcloud   Tasks.org / Rappels iOS (CalDAV)
    ▼
- Tailscale (VPN gratuit, aucun port ouvert sur la box)
+ Tailscale (VPN gratuit, aucun port public, HTTPS *.ts.net via « tailscale serve »)
    ▼
- ┌──────────────────── PC maison (docker compose) ─────────────────────┐
- │ Caddy (HTTPS interne)                                               │
+ ┌──── Serveur en ligne (Oracle Cloud arm64 ; PC maison en option) ────┐
+ │ Disque de données chiffré LUKS (déverrouillage manuel)              │
  │ ├─ Nextcloud  : fichiers, agenda, tâches, contacts (CalDAV/CardDAV) │
  │ ├─ Paperless-ngx (+Tika, Gotenberg) : OCR, classement, mails→PDF    │
  │ ├─ Hub (FastAPI + PWA) : écran « Aujourd'hui », consignes, IA       │
  │ ├─ ntfy : notifications push (résumé du matin, échéances)           │
- │ └─ Ollama (option, profil "ia") : IA locale pour données sensibles  │
- │ Sauvegarde : restic chiffré → disque externe                        │
+ │ └─ Ollama : IA locale pour données sensibles (processeur)           │
+ │ Sauvegarde : restic chiffré chaque nuit → iMac (ajout seul)         │
  └─────────────────────────────────────────────────────────────────────┘
    ▲ IMAP/SMTP : univ-reims (Zimbra), Gmail, Hotmail (OAuth2)
    ▲ ICS : agenda pro MadeForMed (si lien disponible)
    ▲ Claude Code / Claude Desktop + MCP (abonnement existant) : skills
 ```
+
+### Déploiement
+
+- **Serveur en ligne** (`infra/cloud/`, guide `docs/10-SERVEUR-EN-LIGNE.md`) : tout le stack tourne chez Oracle (repli Hetzner). Rien n'est public, seul Tailscale y accède. Les données sont sur un disque chiffré LUKS ; après un redémarrage, un adulte lance `sudo ./deverrouiller.sh`.
+- **iMac** : écran familial (Hub) et **coffre de sauvegarde** (serveur restic en ajout seul). Il ne fait tourner aucun service de données.
+- **Variante PC maison** (`infra/`, Caddy) : reste possible pour une installation 100 % locale.
 
 ## 2. Qui fait quoi
 
