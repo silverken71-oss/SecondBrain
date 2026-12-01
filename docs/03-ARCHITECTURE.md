@@ -114,6 +114,25 @@ Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:ro
 | POST | `/api/commands` `{text, dry_run=true}` | enfant | `{intent, params, preview, executed, result?}` |
 | GET | `/api/sync` | enfant | instantané complet pour le cache hors ligne de la PWA |
 
+Quotidien enfant (`ecran` et `enfant` = même droits ; membres de `/api/family` ont un `kind` adult/child : `SB_FAMILY="Léa:#8FD3FF:enfant"`, sinon rôle `enfant` de `SB_USERS`) :
+
+| Méthode | Chemin | Rôle min | Réponse / corps |
+|---|---|---|---|
+| GET | `/api/childcare?days=7` | enfant | `[{date, child, place, drop_by, pick_by, drop_time, pick_time, exception, note}]` (week-ends sans garde omis) |
+| GET/PUT | `/api/childcare/pattern` | adulte | PUT `{child, days:[{weekday 0-6, drop_by, pick_by, place, drop_time, pick_time}]}` remplace la semaine type |
+| POST/DELETE | `/api/childcare/exception` | adulte | POST `{date, child, drop_by?, pick_by?, place?, note?}` ; DELETE `?date=&child=` |
+| GET | `/api/routines` | enfant | `[{child, color, routines:[{id, name, steps:[{id,label,icon,done}], all_done}], stars_week, stars_total, goal:{target,label,progress,reached}\|null}]` |
+| POST | `/api/routines/{rid}/steps/{sid}/toggle` | enfant (ecran ok) | bloc de l'enfant + `star_awarded` (1 étoile par routine et par jour) |
+| PUT | `/api/routines` | adulte | `[{id?, name, child, steps:[{id?, label, icon}]}]` ; icônes : dents, habits, chaussures, petitdej, toilettes, mains, cartable, doudou, bain, pyjama, histoire, lit, ranger, manteau |
+| PUT | `/api/rewards` | adulte | `{child, target (0 = supprimer), label}` |
+| GET/POST | `/api/chores` | enfant / adulte | `[{id, title, who, next_due, days_left}]` ; POST `{title, every_days \| weekdays[], rotation[]}` |
+| POST | `/api/chores/{id}/done` | enfant (ecran ok) | avance la rotation et `next_due` |
+| DELETE | `/api/chores/{id}` | adulte | |
+| GET/POST | `/api/messages` | enfant / adulte | `[{id, text ≤140, author, color, created, expires, pinned}]` ; POST `{text, pinned?, days?=3}` |
+| DELETE | `/api/messages/{id}` | adulte | |
+
+`/api/dashboard` ajoute `childcare` (aujourd'hui + demain), `routines`, `chores` (échéance ≤ 2 j), `messages` (non expirés, 3 max) et `load` (`[{name, color, tasks, chores, childcare, total}]`, adultes seulement, sur 7 jours).
+
 Précisions d'implémentation :
 - Enfant : peut cocher ses tâches et les courses ; `rappel.creer` / `note.creer` → aperçu seulement (403 à l'exécution) ; pas de mails ni documents dans `/api/today` et `/api/sync`.
 - Échéance d'un document : champ personnalisé Paperless « Expiration » ou « Échéance ».

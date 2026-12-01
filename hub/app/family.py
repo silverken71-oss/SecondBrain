@@ -17,34 +17,49 @@ def norm(text: str) -> str:
     return "".join(c for c in base if not unicodedata.combining(c)).casefold().strip()
 
 
-def _member(name: str, color: str) -> dict:
-    return {"name": name, "color": color.upper(), "initial": name[:1].upper()}
+_KINDS = {"enfant": "child", "child": "child", "adulte": "adult", "adult": "adult"}
+
+
+def _member(name: str, color: str, kind: str = "adult") -> dict:
+    return {"name": name, "color": color.upper(), "initial": name[:1].upper(), "kind": kind}
+
+
+def adults(family: list[dict]) -> list[dict]:
+    return [m for m in family if m.get("kind", "adult") == "adult"]
+
+
+def children(family: list[dict]) -> list[dict]:
+    return [m for m in family if m.get("kind") == "child"]
 
 
 def parse_family(raw: str = "", users: dict | None = None, demo: bool = False) -> list[dict]:
-    """SB_FAMILY 'Nom' or 'Nom:#RRGGBB' list; fallback: SB_USERS names (not ecran), or the demo family."""
-    entries: list[tuple[str, str | None]] = []
+    """SB_FAMILY 'Nom', 'Nom:#RRGGBB' or 'Nom:#RRGGBB:enfant' list; fallback: SB_USERS names (not ecran),
+    or the demo family. "kind" (adult/child): explicit, else SB_USERS role enfant -> child, else adult."""
+    roles = {norm(n): role for n, role in (users or {}).values()}
+    entries: list[tuple[str, str | None, str | None]] = []
     for chunk in (raw or "").split(","):
         chunk = chunk.strip()
         if not chunk:
             continue
-        name, _, color = chunk.partition(":")
-        name, color = name.strip(), color.strip()
+        name, *rest = [p.strip() for p in chunk.split(":")]
+        color = next((p for p in rest if _COLOR.match(p)), None)
+        kind = next((_KINDS[norm(p)] for p in rest if norm(p) in _KINDS), None)
         if name:
-            entries.append((name, color if _COLOR.match(color) else None))
+            entries.append((name, color, kind))
     if not entries:
         if demo:
-            entries = [(n, None) for n in DEMO_FAMILY]
+            entries = [(n, None, "child" if n == "Léa" else None) for n in DEMO_FAMILY]
         else:
-            entries = [(n[:1].upper() + n[1:], None)
+            entries = [(n[:1].upper() + n[1:], None, None)
                        for n, role in (users or {}).values() if role in FAMILY_ROLES and n]
     out: list[dict] = []
     seen: set[str] = set()
-    for name, color in entries:
+    for name, color, kind in entries:
         if norm(name) in seen:
             continue
         seen.add(norm(name))
-        out.append(_member(name, color or PALETTE[len(out) % len(PALETTE)]))
+        kind = kind or ("child" if roles.get(norm(name)) == "enfant" else "adult")
+        out.append(_member(name, color or PALETTE[len(out) % len(PALETTE)], kind))
     return out
 
 

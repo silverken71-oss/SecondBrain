@@ -18,6 +18,7 @@ from .connectors.imap_mail import ImapMailBox
 from .connectors.notifier import LogNotifier, NtfyNotifier
 from .connectors.paperless import PaperlessStore
 from .db import Database
+from .kids import seed_demo_kids
 from .timeutil import now_paris
 
 log = logging.getLogger("secondbrain.context")
@@ -51,8 +52,10 @@ def build_context(settings: Settings, clock: Callable[[], datetime] | None = Non
     if settings.demo:
         if not db.list_house_items():
             seed_demo_db(db, today)
-        return AppContext(settings, db, DemoTaskStore(today, settings.family_members), DemoCalendar(today), DemoDocuments(today),
-                          demo_mailboxes(today), DemoNotifier(), router, clock)
+        ctx = AppContext(settings, db, DemoTaskStore(today, settings.family_members), DemoCalendar(today),
+                         DemoDocuments(today), demo_mailboxes(today), DemoNotifier(), router, clock)
+        seed_demo_kids(ctx)
+        return ctx
 
     dav_url = caldav_url(settings.nextcloud_url, settings.caldav_url)
     client = make_client(dav_url, settings.nextcloud_user, settings.nextcloud_password) \

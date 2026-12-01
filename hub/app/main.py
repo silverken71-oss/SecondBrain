@@ -8,12 +8,13 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Callable
 
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from . import __version__, services
+from . import __version__, kids, services
 from .auth import Principal, require
 from .config import Settings, load_settings
 from .connectors.base import ConnectorError
@@ -77,6 +78,75 @@ class CommandIn(BaseModel):
     dry_run: bool = True
 
 
+class CareDay(BaseModel):
+    weekday: int = Field(ge=0, le=6)
+    drop_by: str | None = Field(None, max_length=40)
+    pick_by: str | None = Field(None, max_length=40)
+    place: str | None = Field(None, max_length=60)
+    drop_time: str | None = None
+    pick_time: str | None = None
+
+
+class PatternIn(BaseModel):
+    child: str = Field(max_length=40)
+    days: list[CareDay] = Field(max_length=7)
+
+
+class ExceptionIn(BaseModel):
+    date: str
+    child: str = Field(max_length=40)
+    drop_by: str | None = Field(None, max_length=40)
+    pick_by: str | None = Field(None, max_length=40)
+    place: str | None = Field(None, max_length=60)
+    note: str | None = Field(None, max_length=140)
+
+
+class StepIn(BaseModel):
+    id: int | None = Field(None, ge=1)
+    label: str = Field(min_length=1, max_length=40)
+    icon: str
+
+    @field_validator("icon")
+    @classmethod
+    def _icon(cls, v: str) -> str:
+        if v not in kids.ICONS:
+            raise ValueError("pictogramme inconnu (" + ", ".join(kids.ICONS) + ")")
+        return v
+
+
+class RoutineIn(BaseModel):
+    id: int | None = Field(None, ge=1)
+    name: str = Field(min_length=1, max_length=40)
+    child: str = Field(max_length=40)
+    steps: list[StepIn] = Field(max_length=12)
+
+
+class RewardIn(BaseModel):
+    child: str = Field(max_length=40)
+    target: int | None = Field(None, ge=0, le=200)  # 0/null: supprime l'objectif
+    label: str | None = Field(None, max_length=60)
+
+
+class ChoreIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    every_days: int | None = Field(None, ge=1, le=365)
+    weekdays: list[int] | None = Field(None, max_length=7)
+    rotation: list[str] = Field(min_length=1, max_length=6)
+
+    @field_validator("weekdays")
+    @classmethod
+    def _wd(cls, v):
+        if v is not None and any(not 0 <= d <= 6 for d in v):
+            raise ValueError("jours de la semaine entre 0 (lundi) et 6 (dimanche)")
+        return v
+
+
+class MessageIn(BaseModel):
+    text: str = Field(min_length=1, max_length=140)
+    pinned: bool = False
+    days: int = Field(3, ge=1, le=30)
+
+
 def create_app(settings: Settings | None = None, clock: Callable | None = None,
                ctx: AppContext | None = None) -> FastAPI:
     settings = settings or load_settings()
@@ -104,6 +174,11 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     @app.exception_handler(ConnectorError)
     async def connector_error(_req, exc: ConnectorError):
         return JSONResponse({"detail": str(exc)}, status_code=502)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(_req, exc: RequestValidationError):
+        errs = [f"{'.'.join(str(p) for p in e['loc'] if p != 'body')} : {e['msg']}" for e in exc.errors()]
+        return JSONResponse({"detail": "Données invalides — " + " ; ".join(errs)}, status_code=422)
 
     Child = Depends(require("enfant"))
     Adult = Depends(require("adulte"))
@@ -255,6 +330,74 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     @app.post("/api/commands")
     def commands(body: CommandIn, user: Principal = Child):
         return services.run_command(ctx, user, body.text, body.dry_run)
+
+    # ------------------------------------------------------------------ quotidien enfant
+    @app.get("/api/childcare")
+    def get_childcare(days: int = Query(7, ge=1, le=60), user: Principal = Child):
+        return kids.childcare(ctx, ctx.clock().date(), days)
+
+    @app.get("/api/childcare/pattern")
+    def get_pattern(user: Principal = Adult):
+        return kids.get_pattern(ctx)
+
+    @app.put("/api/childcare/pattern")
+    def put_pattern(body: PatternIn, user: Principal = Adult):
+        return kids.set_pattern(ctx, body.child, [d.model_dump() for d in body.days])
+
+    @app.post("/api/childcare/exception")
+    def post_exception(body: ExceptionIn, user: Principal = Adult):
+        return kids.set_exception(ctx, body.date, body.child, body.drop_by, body.pick_by, body.place, body.note)
+
+    @app.delete("/api/childcare/exception")
+    def delete_exception(date: str, child: str, user: Principal = Adult):
+        kids.delete_exception(ctx, date, child)
+        return {"deleted": True}
+
+    @app.get("/api/routines")
+    def get_routines(user: Principal = Child):
+        return kids.routines_view(ctx)
+
+    @app.post("/api/routines/{rid}/steps/{sid}/toggle")
+    def toggle_routine_step(rid: int, sid: int, user: Principal = Child):
+        return kids.toggle_step(ctx, rid, sid)
+
+    @app.put("/api/routines")
+    def put_routines(body: list[RoutineIn], user: Principal = Adult):
+        return kids.edit_routines(ctx, [r.model_dump() for r in body])
+
+    @app.put("/api/rewards")
+    def put_rewards(body: RewardIn, user: Principal = Adult):
+        return kids.set_reward(ctx, body.child, body.target, body.label)
+
+    @app.get("/api/chores")
+    def get_chores(user: Principal = Child):
+        return kids.list_chores(ctx)
+
+    @app.post("/api/chores")
+    def post_chore(body: ChoreIn, user: Principal = Adult):
+        return kids.add_chore(ctx, body.title, body.every_days, body.weekdays, body.rotation)
+
+    @app.post("/api/chores/{cid}/done")
+    def chore_done(cid: int, user: Principal = Child):
+        return kids.chore_done(ctx, cid)
+
+    @app.delete("/api/chores/{cid}")
+    def delete_chore(cid: int, user: Principal = Adult):
+        kids.delete_chore(ctx, cid)
+        return {"deleted": True}
+
+    @app.get("/api/messages")
+    def get_messages(user: Principal = Child):
+        return kids.list_messages(ctx)
+
+    @app.post("/api/messages")
+    def post_message(body: MessageIn, user: Principal = Adult):
+        return kids.add_message(ctx, user.name, body.text, body.pinned, body.days)
+
+    @app.delete("/api/messages/{mid}")
+    def delete_message(mid: int, user: Principal = Adult):
+        kids.delete_message(ctx, mid)
+        return {"deleted": True}
 
     # ------------------------------------------------------------------ static PWA
     web = ctx.settings.web_dir or Path(__file__).resolve().parent.parent / "web"

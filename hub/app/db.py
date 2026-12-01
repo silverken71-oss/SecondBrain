@@ -23,9 +23,32 @@ CREATE TABLE IF NOT EXISTS command_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, user TEXT, intent TEXT, executed INTEGER);
 CREATE TABLE IF NOT EXISTS task_owners(task_id TEXT PRIMARY KEY, owner TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sent_alerts(key TEXT PRIMARY KEY, ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS care_pattern(
+  child TEXT NOT NULL, weekday INTEGER NOT NULL, drop_by TEXT, pick_by TEXT, place TEXT,
+  drop_time TEXT, pick_time TEXT, PRIMARY KEY(child, weekday));
+CREATE TABLE IF NOT EXISTS care_exception(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, child TEXT NOT NULL, drop_by TEXT,
+  pick_by TEXT, place TEXT, note TEXT, UNIQUE(day, child));
+CREATE TABLE IF NOT EXISTS routines(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, child TEXT NOT NULL,
+  steps TEXT NOT NULL DEFAULT '[]', position INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS routine_done(
+  routine_id INTEGER NOT NULL, step_id INTEGER NOT NULL, day TEXT NOT NULL,
+  PRIMARY KEY(routine_id, step_id, day));
+CREATE TABLE IF NOT EXISTS routine_stars(
+  routine_id INTEGER NOT NULL, child TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(routine_id, day));
+CREATE TABLE IF NOT EXISTS rewards(
+  child TEXT PRIMARY KEY, target INTEGER NOT NULL, label TEXT NOT NULL, base INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS chores(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, every_days INTEGER,
+  weekdays TEXT NOT NULL DEFAULT '[]', rotation TEXT NOT NULL DEFAULT '[]',
+  rotation_index INTEGER NOT NULL DEFAULT 0, next_due TEXT NOT NULL, last_done TEXT);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, author TEXT NOT NULL, color TEXT NOT NULL,
+  created TEXT NOT NULL, expires TEXT, pinned INTEGER NOT NULL DEFAULT 0);
 """
 
-_JSON_COLS = ("bookings", "checklist")
+_JSON_COLS = ("bookings", "checklist", "steps", "weekdays", "rotation")
 
 
 class Database:
@@ -61,6 +84,13 @@ class Database:
         if "sensitive" in d:
             d["sensitive"] = bool(d["sensitive"])
         return d
+
+    # -- generic access for the kids modules (app/kids.py) ----------------
+    def query(self, sql: str, params: tuple = ()) -> list[dict]:
+        return self._all(sql, params)
+
+    def execute(self, sql: str, params: tuple = ()) -> int:
+        return self._run(sql, params)
 
     # -- house -----------------------------------------------------------
     def add_house_item(self, name, room=None, brand=None, purchase_date=None,

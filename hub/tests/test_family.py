@@ -13,7 +13,9 @@ FAM = parse_family("Paul,Claire,Léa")
 
 def test_family_env_and_palette():
     assert [m["color"] for m in FAM] == list(PALETTE[:3])
-    assert FAM[2] == {"name": "Léa", "color": PALETTE[2], "initial": "L"}
+    assert FAM[2] == {"name": "Léa", "color": PALETTE[2], "initial": "L", "kind": "adult"}
+    assert parse_family("Paul,Léa:#112233:enfant,Zoé:enfant")[1]["kind"] == "child"
+    assert [m["kind"] for m in parse_family("", {"t": ("lea", "enfant"), "u": ("papa", "adulte")})] == ["child", "adult"]
     f = parse_family("Zoé:#112233, Max")
     assert f[0]["color"] == "#112233" and f[1]["color"] == PALETTE[1] and f[0]["initial"] == "Z"
     assert load_settings({"SB_FAMILY": "A,B"}).family_members[1]["name"] == "B"

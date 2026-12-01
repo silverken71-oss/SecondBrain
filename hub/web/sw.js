@@ -1,4 +1,4 @@
-const V = 'sb-shell-v4';
+const V = 'sb-shell-v5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/main.js', 'js/api.js', 'js/store.js', 'js/ui.js', 'js/screens.js', 'js/dashboard.js', 'fonts/caveat-latin-400-normal.woff2', 'fonts/caveat-latin-700-normal.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

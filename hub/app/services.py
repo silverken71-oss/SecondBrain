@@ -11,6 +11,7 @@ from .commands.parser import ParsedCommand, parse_command
 from .connectors.base import ConnectorError
 from .family import event_who, extract_assignee
 from .context import AppContext
+from . import kids
 from .shopping import shopping_links
 from .timeutil import as_date, to_iso
 
@@ -129,11 +130,14 @@ def build_dashboard(ctx: AppContext, role: str) -> dict:
         renewals = [{"title": d["title"], "expires": d.get("expires")} for d in docs]  # no url, no tags
         trips = [{"title": t["title"], "start": t["start"], "end": t.get("end"), "destination": t.get("destination")}
                  for t in ctx.db.list_trips() if (as_date(t.get("end") or t["start"]) or today) >= today][:3]
+    open_rem = [t for t in rem if not t["done"]]
     return {"date": today.isoformat(), "now": to_iso(now), "events": events,
             "tasks": {"late": late, "today": due_today, "week": this_week, "no_date": no_date[:8]},
             "reminders": reminders, "shopping": shop, "maintenance": house, "renewals": renewals,
             "trips": trips, "mails_actionable": mails, "family": ctx.settings.family_members,
-            "warnings": c.warnings}
+            "childcare": kids.childcare(ctx, today, 2), "routines": kids.routines_view(ctx),
+            "chores": kids.list_chores(ctx, 2), "messages": kids.list_messages(ctx, 3),
+            "load": kids.build_load(ctx, tasks, open_rem), "warnings": c.warnings}
 
 
 def build_sync(ctx: AppContext, role: str) -> dict:
