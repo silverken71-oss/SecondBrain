@@ -17,8 +17,11 @@ from .connectors.ics import CompositeCalendar, IcsCalendarStore
 from .connectors.imap_mail import ImapMailBox
 from .connectors.notifier import LogNotifier, NtfyNotifier
 from .connectors.paperless import PaperlessStore
+from .connectors.tableetpanier import DemoMenu, TablePanierMenu
+from .connectors.weather import DemoWeather, OpenMeteoWeather
 from .db import Database
 from .kids import seed_demo_kids
+from .stocks import seed_demo_stocks
 from .timeutil import now_paris
 
 log = logging.getLogger("secondbrain.context")
@@ -35,6 +38,8 @@ class AppContext:
     notifier: Any
     router: AIRouter
     clock: Callable[[], datetime]
+    weather: Any = None  # .forecast(now) -> dict
+    menu: Any = None  # .menu() -> dict ; None = Table & Panier non configuré
 
 
 def build_router(s: Settings) -> AIRouter:
@@ -53,8 +58,10 @@ def build_context(settings: Settings, clock: Callable[[], datetime] | None = Non
         if not db.list_house_items():
             seed_demo_db(db, today)
         ctx = AppContext(settings, db, DemoTaskStore(today, settings.family_members), DemoCalendar(today),
-                         DemoDocuments(today), demo_mailboxes(today), DemoNotifier(), router, clock)
+                         DemoDocuments(today), demo_mailboxes(today), DemoNotifier(), router, clock,
+                         DemoWeather(), DemoMenu())
         seed_demo_kids(ctx)
+        seed_demo_stocks(ctx)
         from .demo_mail import seed_demo_mail  # lazy: avoids an import cycle
         seed_demo_mail(ctx)
         return ctx
@@ -80,4 +87,6 @@ def build_context(settings: Settings, clock: Callable[[], datetime] | None = Non
             log.warning("SB_MAIL_ACCOUNTS: compte invalide ignoré")
     notifier = NtfyNotifier(settings.ntfy_url, settings.ntfy_topic, token=settings.ntfy_token) \
         if settings.ntfy_url and settings.ntfy_topic else LogNotifier()
-    return AppContext(settings, db, tasks, calendar, docs, boxes, notifier, router, clock)
+    weather = OpenMeteoWeather(settings.weather_lat, settings.weather_lon)
+    menu = TablePanierMenu(settings.tp_url, settings.tp_menu_token) if settings.tp_url and settings.tp_menu_token else None
+    return AppContext(settings, db, tasks, calendar, docs, boxes, notifier, router, clock, weather, menu)

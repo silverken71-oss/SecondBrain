@@ -127,6 +127,43 @@ export const SCREENS = {
     });
   },
 
+  async stocks(el, rerender) {
+    const items = await api.get('/stocks');
+    const adult = !['enfant', 'ecran'].includes(api.state.me?.role);
+    const CATS = ['Bébé', 'Pharmacie', 'Ménager', 'Épicerie'];
+    const LEVELS = [['ok', 'OK'], ['bas', 'Bas'], ['vide', 'Vide']];
+    const setLevel = async (it, level) => {
+      if (it.level === level) return;
+      try {
+        const r = await api.post(`/stocks/${it.id}/level`, { level });
+        toast(r.queued ? 'Enregistré hors ligne.' : r.added_to_shopping ? `${it.name} : ajouté aux courses.` : `${it.name} : ${level === 'ok' ? 'OK' : level}.`);
+        rerender();
+      } catch (e) { if (e instanceof api.AuthError) throw e; toast('Impossible de changer le niveau.'); }
+    };
+    const row = (it) => h('li', { class: 'stk', 'data-level': it.level },
+      h('div', { class: 'stk-head' }, h('strong', { class: 'grow' }, it.name),
+        adult ? h('button', { type: 'button', class: 'stk-del', 'aria-label': `Retirer ${it.name} des stocks`, onclick: async () => {
+          if (!(await sheet('Retirer des stocks', `Retirer « ${it.name} » de la liste des stocks ?`, 'Retirer'))) return;
+          try { await api.del(`/stocks/${it.id}`); toast('Retiré.'); rerender(); } catch { toast('Impossible de retirer.'); }
+        } }, '✕') : null),
+      h('div', { class: 'stk-lv', role: 'group', 'aria-label': `Niveau de ${it.name}` },
+        LEVELS.map(([k, l]) => h('button', { type: 'button', class: 'lvl', 'data-k': k, 'aria-pressed': String(it.level === k), onclick: () => setLevel(it, k) }, l))));
+    if (adult) {
+      const name = h('input', { type: 'text', id: 'stk-name', placeholder: 'Ex. : Compotes', maxlength: 80, enterkeyhint: 'done' });
+      const cat = h('select', { id: 'stk-cat' }, CATS.map((c) => h('option', { value: c }, c)));
+      el.append(h('form', { class: 'addform', onsubmit: async (e) => {
+        e.preventDefault(); const v = name.value.trim(); if (!v) return;
+        try { await api.post('/stocks', { name: v, category: cat.value }, { queue: false }); toast(v + ' ajouté aux stocks.'); rerender(); }
+        catch (er) { if (er instanceof api.AuthError) throw er; toast(er.status === 409 ? 'Déjà dans les stocks.' : 'Impossible d’ajouter.'); }
+      } }, field('Nouvel article', name), field('Catégorie', cat), h('button', { class: 'btn', type: 'submit' }, 'Ajouter aux stocks')));
+    }
+    if (!items.length) return el.append(empty('Aucun article suivi.'));
+    CATS.forEach((c) => {
+      const rows = items.filter((i) => i.category === c);
+      if (rows.length) el.append(h('h2', { class: 'sub' }, c), h('ul', { class: 'list stk-list' }, rows.map(row)));
+    });
+  },
+
   async reglages(el, rerender) {
     const pend = await api.pendingCount();
     const snap = api.state.stamp;
@@ -145,4 +182,4 @@ export const SCREENS = {
   },
 };
 
-export const TITLES = { today: 'Aujourd’hui', courses: 'Courses', taches: 'Tâches', agenda: 'Agenda', mails: 'Mails', documents: 'Documents', maison: 'Maison', voyages: 'Voyages', decisions: 'Décisions', factures: 'Factures', pro: 'Planning pro', reglages: 'Réglages', plus: 'Plus', tableau: 'Tableau de bord' };
+export const TITLES = { today: 'Aujourd’hui', courses: 'Courses', taches: 'Tâches', agenda: 'Agenda', mails: 'Mails', documents: 'Documents', maison: 'Maison', voyages: 'Voyages', stocks: 'Stocks', decisions: 'Décisions', factures: 'Factures', pro: 'Planning pro', reglages: 'Réglages', plus: 'Plus', tableau: 'Tableau de bord' };

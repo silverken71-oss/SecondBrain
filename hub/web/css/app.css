@@ -273,3 +273,39 @@ textarea{padding:10px 12px;resize:vertical;min-height:120px}
 @media (max-width:420px){.prorow{grid-template-columns:1fr 1fr auto}.prorow input[type=text]{grid-column:1/3}}
 .index.bills{--c:var(--d-mail);transform:rotate(.4deg)}.index small{color:#777}
 .conf{margin:4px 8px 0;padding:3px 6px;border-radius:4px;background:#FDE3E0;color:#B3261E;font-size:.78rem;font-weight:700;line-height:1.2}
+
+/* ===== Étape 2 : météo, menu, stocks ===== */
+.wx{display:flex;align-items:center;gap:10px;margin-right:26px;color:var(--chalk);min-width:0}
+.wxi{flex:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.wxt{display:grid;gap:0;min-width:0;font-family:var(--hand);line-height:1}
+.wxl{display:flex;align-items:baseline;gap:10px}
+.wxtemp{font-size:2.3rem;font-weight:700}
+.wxrange{font-size:1.25rem;opacity:.8;white-space:nowrap}
+.wxadv{font-size:1.4rem;color:#FFD98A;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kiosk .top .wx{margin-left:auto}.kiosk .top .wx+.load,.kiosk .top .wx+.legend{margin-left:0}
+.bhead .wx{margin:0}
+.index.menu{--c:#E08A3C;transform:rotate(.4deg)}
+.index.menu li{display:grid;grid-template-columns:6.4em 1fr;gap:8px;align-items:baseline}
+.index.menu em{font-family:var(--hand);font-size:1.3rem;color:#8A6A3F}
+.index.menu .mt{font-size:1.02rem;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.index.menu .mt.none{color:#999;font-style:italic}
+.mlink{display:inline-block;margin-top:4px;font-size:.85rem;color:#2F6FEB}
+.stocks-low{margin:6px 0 0;padding-top:4px;border-top:1px dashed #B9C6CC;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-family:var(--hand);font-size:1.25rem;line-height:1.1}
+.sl-title{color:#7A4A2A;font-weight:700;margin-right:2px}
+.slchip{font:600 .85rem/1.1 var(--font);padding:3px 9px;border-radius:999px;border:1.5px solid #C0793A;color:#7A4A2A;background:#FFF1DF}
+.slchip.vide{border-color:#B3261E;color:#B3261E;background:#FDE8E5}
+.slchip.in{background:#DDF1E3;border-color:#2E7D4F;color:#1C5D35}
+.sl-more{font-size:1rem;color:#555}
+/* Écran Stocks (téléphone) */
+.stk-list{display:grid;gap:10px}
+.stk{display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:var(--radius);padding:10px 12px}
+.stk[data-level=bas]{border-left-color:var(--warn)}.stk[data-level=vide]{border-left-color:var(--danger)}
+.stk-head{display:flex;align-items:center;gap:8px}
+.stk-del{min-width:var(--tap);min-height:var(--tap);border:0;background:transparent;color:var(--muted);font-size:1.1rem;cursor:pointer}
+.stk-lv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lvl{font:inherit;font-weight:700;min-height:56px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--text);cursor:pointer}
+.lvl[aria-pressed=true][data-k=ok]{background:var(--ok);border-color:var(--ok);color:#fff}
+.lvl[aria-pressed=true][data-k=bas]{background:var(--warn);border-color:var(--warn);color:#fff}
+.lvl[aria-pressed=true][data-k=vide]{background:var(--danger);border-color:var(--danger);color:#fff}
+@media (prefers-color-scheme:dark){.lvl[aria-pressed=true]{color:#101010!important}}
+@media (max-width:700px){.board .wx{width:100%}.wxadv{max-width:none;white-space:normal}}

@@ -135,6 +135,17 @@ Quotidien enfant (`ecran` et `enfant` = même droits ; membres de `/api/family` 
 
 `/api/dashboard` ajoute `childcare` (aujourd'hui + demain), `routines`, `chores` (échéance ≤ 2 j), `messages` (non expirés, 3 max) et `load` (`[{name, color, tasks, chores, childcare, total}]`, adultes seulement, sur 7 jours).
 
+Météo, menu et stocks (étape 2) :
+
+| Méthode | Chemin | Rôle min | Réponse / corps |
+|---|---|---|---|
+| GET | `/api/stocks` | enfant (ecran ok) | `[{id, name, category (Bébé\|Pharmacie\|Ménager\|Épicerie), level (ok\|bas\|vide), auto_add}]`, vides puis bas en premier |
+| POST | `/api/stocks` `{name, category, level?=ok, auto_add?=true}` | adulte | article + `added_to_shopping` ; 409 si le nom existe |
+| POST | `/api/stocks/{id}/level` `{level}` | enfant (ecran ok) | article + `added_to_shopping` : bas/vide + `auto_add` ajoute à la liste CalDAV « Courses » si absent (sans casse ni accents) |
+| DELETE | `/api/stocks/{id}` | adulte | |
+
+`/api/dashboard` ajoute `weather` (`{now{temp,code,label,icon_key}, today{min,max,rain_max}, tomorrow{…}, advice[str], hourly_next[{hour,temp,rain}]}` ; `icon_key` : soleil, nuage, pluie, neige, orage, brouillard ; Open-Meteo, cache 30 min, règles de tenue dans `connectors/weather.py`), `menu` (`{today{d,s}, tomorrow{d,s}, link}`, titres seulement ; Table & Panier `GET {SB_TP_URL}/api/menu` + jeton Bearer `SB_TP_MENU_TOKEN`, lecture seule, cache 15 min ; `null` si non configuré) et `stocks_low` (`[{id, name, category, level, in_shopping}]`). Une panne météo ou menu donne `null` + un avertissement dans `warnings[]` (« Jeton Table & Panier invalide » sur 401). `/api/sync` ajoute `stocks`. Variables : `SB_WEATHER_LAT`, `SB_WEATHER_LON` (défaut Reims), `SB_TP_URL`, `SB_TP_MENU_TOKEN`.
+
 Précisions d'implémentation :
 - Enfant : peut cocher ses tâches et les courses ; `rappel.creer` / `note.creer` → aperçu seulement (403 à l'exécution) ; pas de mails ni documents dans `/api/today` et `/api/sync`.
 - Échéance d'un document : champ personnalisé Paperless « Expiration » ou « Échéance ».

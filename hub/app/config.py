@@ -52,6 +52,10 @@ class Settings:
     childcare_default_times: str = "08:00,18:00"  # SB_CHILDCARE_DEFAULT_TIMES: dépose,récupération
     mail_min_per_sorted: float = 0.5  # SB_MAIL_MIN_SORTED : minutes gagnées par mail trié
     mail_min_per_sent: float = 3.0  # SB_MAIL_MIN_SENT : minutes gagnées par brouillon envoyé
+    weather_lat: float = 49.2583  # SB_WEATHER_LAT (Reims par défaut)
+    weather_lon: float = 4.0317  # SB_WEATHER_LON
+    tp_url: str = ""  # SB_TP_URL : adresse de Table & Panier (vide = menu désactivé)
+    tp_menu_token: str = ""  # SB_TP_MENU_TOKEN : jeton de lecture du menu
     family: str = ""  # SB_FAMILY: "Nom" or "Nom:#RRGGBB", comma separated
 
     @property
@@ -121,6 +125,10 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         scheduler=e.get("SB_SCHEDULER", "1") != "0",
         web_dir=Path(web) if web else None,
         family=e.get("SB_FAMILY", ""),
+        weather_lat=_num(e.get("SB_WEATHER_LAT"), 49.2583, float),
+        weather_lon=_num(e.get("SB_WEATHER_LON"), 4.0317, float),
+        tp_url=e.get("SB_TP_URL", "").strip(),
+        tp_menu_token=e.get("SB_TP_MENU_TOKEN", "").strip(),
         mail_poll_min=max(1, _num(e.get("SB_MAIL_POLL_MIN"), 30, int)),
         childcare_default_times=e.get("SB_CHILDCARE_DEFAULT_TIMES", "08:00,18:00"),
         mail_min_per_sorted=_num(e.get("SB_MAIL_MIN_SORTED"), 0.5, float),

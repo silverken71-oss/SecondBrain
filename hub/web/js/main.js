@@ -7,8 +7,8 @@ import { factures, pro } from './admin.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
-const ROUTES = { aujourdhui: 'today', courses: 'courses', taches: 'taches', documents: 'documents', plus: 'plus', tableau: 'tableau', agenda: 'agenda', mails: 'mails', decisions: 'decisions', factures: 'factures', pro: 'pro', maison: 'maison', voyages: 'voyages', reglages: 'reglages' };
-const PLUS = [['tableau', 'Tableau de bord', '🗂️', false], ['agenda', 'Agenda', '📅', false], ['documents', 'Documents', '📄', true], ['mails', 'Mails', '✉️', true], ['factures', 'Factures', '🧾', false], ['pro', 'Planning pro', '🩺', true], ['maison', 'Maison', '🏠', true], ['voyages', 'Voyages', '✈️', true], ['reglages', 'Réglages', '⚙️', false]];
+const ROUTES = { aujourdhui: 'today', courses: 'courses', taches: 'taches', documents: 'documents', plus: 'plus', tableau: 'tableau', agenda: 'agenda', mails: 'mails', decisions: 'decisions', factures: 'factures', pro: 'pro', maison: 'maison', voyages: 'voyages', stocks: 'stocks', reglages: 'reglages' };
+const PLUS = [['tableau', 'Tableau de bord', '🗂️', false], ['agenda', 'Agenda', '📅', false], ['documents', 'Documents', '📄', true], ['mails', 'Mails', '✉️', true], ['factures', 'Factures', '🧾', false], ['pro', 'Planning pro', '🩺', true], ['maison', 'Maison', '🏠', true], ['voyages', 'Voyages', '✈️', true], ['stocks', 'Stocks', '📦', false], ['reglages', 'Réglages', '⚙️', false]];
 const NAV = [['aujourdhui', 'Aujourd’hui', '☀️', false], ['courses', 'Courses', '🛒', false], ['taches', 'Tâches', '✅', false], ['decisions', 'Décisions', '📬', true], ['plus', 'Plus', '⋯', false]];
 const isChild = () => ['enfant', 'ecran'].includes(api.state.me?.role);
 
@@ -71,7 +71,7 @@ async function route() {
   if (!api.state.me) { try { api.state.me = await api.get('/me'); } catch (e) { if (e instanceof api.AuthError) return authFail(); api.state.me = { name: '', role: 'adulte' }; } }
   const adultOnly = ['mails', 'decisions', 'pro', 'documents', 'maison', 'voyages'];
   const eff = isChild() && adultOnly.includes(name) ? 'today' : name;
-  if (eff !== 'tableau') document.querySelectorAll('header.top .legend, header.top .load').forEach((n) => n.remove());
+  if (eff !== 'tableau') document.querySelectorAll('header.top .legend, header.top .load, header.top .wx').forEach((n) => n.remove());
   renderNav(cur); $('title').textContent = TITLES[eff] || 'SecondBrain';
   if (KIOSK && eff === 'tableau') $('title').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase());
   document.title = 'SecondBrain · ' + $('title').textContent;

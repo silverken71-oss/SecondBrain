@@ -39,7 +39,14 @@ PATTERN = {"Test": [{"weekday": 0, "start": "08:00", "end": "19:00", "label": "C
 CONFLICTS = [{"date": d(2), "member": "Test", "kind": "depose", "detail": "Dépose Léa 08:00 · consultations 08:00-19:00"}]
 SENT = []
 FAMILY = [{"name": "Test", "color": "#F2A65A", "initial": "T"}, {"name": "Julie", "color": "#7FB7E6", "initial": "J"}]
-def dashboard(): return {"date": d(0), "family": FAMILY, "events": events(), "tasks": {"late": S["tasks"][:1], "today": [], "week": S["tasks"][1:], "no_date": []}, "reminders": [], "chores": [], "routines": [], "messages": [],
+STOCKS = [{"id": 1, "name": "Couches taille 5", "category": "Bébé", "level": "bas", "auto_add": True},
+          {"id": 2, "name": "Lait de croissance", "category": "Bébé", "level": "ok", "auto_add": True},
+          {"id": 3, "name": "Doliprane enfant", "category": "Pharmacie", "level": "ok", "auto_add": True}]
+WEATHER = {"now": {"temp": 4, "code": 61, "label": "Pluie faible", "icon_key": "pluie"}, "today": {"min": 2, "max": 7, "rain_max": 70},
+           "tomorrow": {"min": 1, "max": 6, "rain_max": 20}, "advice": ["Parapluie (pluie vers 16 h)"], "hourly_next": [{"hour": 11, "temp": 5, "rain": 30}]}
+MENU = {"today": {"d": "Gratin de courgettes", "s": "Soupe de potiron"}, "tomorrow": {"d": "Poulet rôti", "s": None}, "link": "https://tp.example"}
+def stocks_low(): return [{**x, "in_shopping": False} for x in STOCKS if x["level"] != "ok"]
+def dashboard(): return {"weather": WEATHER, "menu": MENU, "stocks_low": stocks_low(), "date": d(0), "family": FAMILY, "events": events(), "tasks": {"late": S["tasks"][:1], "today": [], "week": S["tasks"][1:], "no_date": []}, "reminders": [], "chores": [], "routines": [], "messages": [],
     "shopping": [i["title"] for i in S["shopping"] if not i["done"]], "maintenance": S["maint"], "renewals": DOCS[:1], "trips": S["trips"], "load": [], "warnings": [],
     "mails_actionable": 1, "decisions_count": len(DEC), "bills": [b for b in BILLS if not b["paid"]], "conflicts": CONFLICTS}
 
@@ -58,7 +65,7 @@ class H(SimpleHTTPRequestHandler):
              "/api/pro/pattern": lambda: PATTERN, "/api/conflicts": lambda: CONFLICTS,
              "/api/pro/exceptions": lambda: [{"member": "Paul", "date": "2026-12-08", "start": "08:00", "end": "20:00", "label": "Garde", "off": False}],
              "/api/stats/mail": lambda: {"received": 140, "auto_sorted": 131, "decisions": 22, "done": 18, "sent": 9, "ignored": 4, "by_category": {"pub": 61, "info": 40}, "est_minutes_saved": 95},
-             "/api/me": lambda: ME, "/api/today": today, "/api/sync": sync, "/api/calendar": events, "/api/mails": lambda: MAILS,
+             "/api/me": lambda: ME, "/api/stocks": lambda: STOCKS, "/api/today": today, "/api/sync": sync, "/api/calendar": events, "/api/mails": lambda: MAILS,
              "/api/documents/expiring": lambda: DOCS[:1], "/api/house/items": lambda: ITEMS, "/api/house/maintenance": lambda: S["maint"]}
         if method == "GET":
             if p in R: return s.send_json(R[p]())
@@ -87,6 +94,15 @@ class H(SimpleHTTPRequestHandler):
                     if b["id"] == int(m[1]): b["paid"] = True
                 return s.send_json({"ok": True})
             if p == "/api/pro/exception": return s.send_json(body)
+            if p == "/api/stocks":
+                x = {"id": len(STOCKS) + 1, "name": body.get("name"), "category": body.get("category"), "level": "ok", "auto_add": True}; STOCKS.append(x); return s.send_json(x)
+            m = re.fullmatch(r"/api/stocks/(\d+)/level", p)
+            if m:
+                x = next((y for y in STOCKS if y["id"] == int(m[1])), None)
+                if not x: return s.send_json({"detail": "not found"}, 404)
+                x["level"] = body.get("level"); add = x["level"] != "ok" and x["name"] not in [i["title"] for i in S["shopping"]]
+                if add: S["shopping"].append({"id": len(S["shopping"]) + 1, "title": x["name"], "done": False, "links": []})
+                return s.send_json({**x, "added_to_shopping": add})
             if p == "/api/tasks": t = {"id": len(S["tasks"]) + 1, "title": body.get("title", ""), "due": body.get("due"), "done": False, "list": "Tâches"}; S["tasks"].append(t); return s.send_json(t)
             m = re.fullmatch(r"/api/(tasks|shopping)/(\d+)/done", p)
             if m:

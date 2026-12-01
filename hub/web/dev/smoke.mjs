@@ -28,7 +28,7 @@ try {
   await p.waitForSelector('text=Agenda du jour');
   ok(true, 'Aujourd’hui chargé');
   await p.screenshot({ path: SHOTS + '/today.png' });
-  for (const [h, t] of [['courses', 'Lait'], ['taches', 'Nettoyer'], ['documents', 'Passeport'], ['agenda', real ? 'pédiatre' : 'Dentiste'], ['mails', 'Devis'], ['maison', 'chaudière'], ['voyages', real ? 'Lisbonne' : 'Bretagne'], ['reglages', 'Connexion'], ['plus', 'Réglages']]) {
+  for (const [h, t] of [['courses', 'Lait'], ['taches', 'Nettoyer'], ['documents', 'Passeport'], ['agenda', real ? 'pédiatre' : 'Dentiste'], ['mails', 'Devis'], ['maison', 'chaudière'], ['voyages', real ? 'Lisbonne' : 'Bretagne'], ['stocks', 'Couches'], ['reglages', 'Connexion'], ['plus', 'Réglages']]) {
     await p.goto(`${BASE}/#/${h}`); await p.waitForSelector(`text=${t}`, { timeout: 4000 }); ok(true, 'écran ' + h);
   }
   await p.goto(`${BASE}/#/documents`); await p.waitForSelector('text=🔒'); ok(true, 'badge sensible');
@@ -68,7 +68,18 @@ try {
     await p.screenshot({ path: SHOTS + '/board-1080.png' });
     await p.evaluate(() => localStorage.removeItem('sb_kiosk')); await p.setViewportSize({ width: 390, height: 844 });
   }
-  await p.goto(`${BASE}/#/aujourdhui`);
+  // --- étape 2 : météo, menu, stocks ---
+  await p.goto(`${BASE}/#/tableau`); await p.reload(); await p.waitForSelector('.wx'); ok(/4°/.test(await p.textContent('.wx')) && await p.locator('.wx svg').count() === 1, 'tableau : météo (icône + température)');
+  ok(/Parapluie/.test(await p.textContent('.wxadv')), 'tableau : premier conseil de tenue');
+  ok(await p.locator('.index.menu li').count() === 3 && await p.locator('.mlink').count() === 1, 'tableau : carte Menu + lien Table & Panier');
+  ok(await p.locator('.stocks-low .slchip').count() >= 1, 'tableau : stocks bas sur le bloc-notes');
+  await p.goto(`${BASE}/#/stocks`); await p.waitForSelector('.stk');
+  ok(await p.locator('.stk').count() >= 3 && await p.locator('.lvl').count() >= 9, 'stocks : 3 gros boutons par article');
+  await p.click('.stk:has-text("Lait de croissance") >> .lvl[data-k=ok]'); await p.waitForTimeout(500); // état de départ connu (base persistante)
+  await p.click('.stk:has-text("Lait de croissance") >> .lvl[data-k=vide]'); await p.waitForSelector('#toast.show:has-text("Lait de croissance")');
+  await p.waitForTimeout(400); ok(await p.locator('.stk:has-text("Lait de croissance") >> .lvl[data-k=vide][aria-pressed=true]').count() === 1, 'stocks : niveau « vide » enregistré');
+  await p.goto(`${BASE}/#/courses`); await p.waitForSelector('text=Lait de croissance'); ok(true, 'stocks : article vide ajouté aux courses');
+  await p.goto(`${BASE}/#/aujourdhui`); await p.waitForSelector('#toast.show', { state: 'hidden', timeout: 8000 }).catch(() => {});
   await p.fill('#cmd-text', 'ajoute du pain aux courses'); await p.press('#cmd-text', 'Enter');
   await p.waitForSelector('#toast.show');
   ok(/pain/i.test(await p.textContent('#toast')), 'consigne courses exécutée : ' + (await p.textContent('#toast')));

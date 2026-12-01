@@ -44,7 +44,7 @@ Ouvrir http://localhost:8080 et entrer le code `demo`.
 
 ## Tests
 
-- Backend : `cd hub && .venv/bin/pytest -q` (175 tests)
+- Backend : `cd hub && .venv/bin/pytest -q` (195 tests)
 - Bout en bout (PWA + vrai backend démo) : `cd hub && SB_BACKEND=real node web/dev/smoke.mjs` (18 contrôles)
 - Infra : `docker compose -f infra/docker-compose.yml --env-file infra/.env.example config -q`
 

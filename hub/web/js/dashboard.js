@@ -9,6 +9,30 @@ const inDays = (s) => Math.round((midnight(s) - midnight(new Date())) / DAY);
 const whenLabel = (n) => (n < 0 ? `retard ${-n} j` : n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : `dans ${n} j`);
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+// Icônes météo : SVG dessinés ici (aucune ressource externe, aucun style en ligne)
+const SVGNS = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs = {}, ...kids) => {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+};
+const CLOUD = 'M14 34a8 8 0 0 1-.6-16 10 10 0 0 1 19.4-1.5A8.5 8.5 0 0 1 34 34z';
+export function weatherIcon(key) {
+  const cloud = (fill, dy = -4) => svg('path', { d: CLOUD, fill, transform: `translate(0 ${dy})` });
+  const line = (d, stroke, w = 3) => svg('path', { d, stroke, 'stroke-width': w, 'stroke-linecap': 'round', fill: 'none' });
+  const parts = {
+    soleil: () => [svg('circle', { cx: 24, cy: 24, r: 9, fill: '#FFC83D' }),
+      line('M24 5v6M24 37v6M5 24h6M37 24h6M10.6 10.6l4.2 4.2M33.2 33.2l4.2 4.2M10.6 37.4l4.2-4.2M33.2 14.8l4.2-4.2', '#FFC83D')],
+    nuage: () => [cloud('#E6ECEF', 2)],
+    pluie: () => [cloud('#C9D3D8'), line('M16 38l-2 6M25 38l-2 6M34 38l-2 6', '#6EC1FF')],
+    neige: () => [cloud('#D5DEE2'), ...[[16, 40], [25, 43], [34, 40]].map(([x, y]) => svg('circle', { cx: x, cy: y, r: 2.6, fill: '#FFFFFF' }))],
+    orage: () => [cloud('#A9B4BA'), svg('path', { d: 'M26 28l-8 11h6l-3 8 11-13h-6z', fill: '#FFC83D' })],
+    brouillard: () => [cloud('#D5DEE2', -6), line('M10 33h28M14 39h24M10 45h20', '#B8C4CA')],
+  };
+  return svg('svg', { class: 'wxi', viewBox: '0 0 48 48', width: 46, height: 46, role: 'img', 'aria-hidden': 'true', focusable: 'false' }, ...(parts[key] || parts.nuage)());
+}
+
 export async function dashboard(el, rerender) {
   const [d, care7] = await Promise.all([api.get('/dashboard'), api.get('/childcare?days=7').catch(() => [])]);
   const family = d.family || [];
@@ -90,7 +114,8 @@ export async function dashboard(el, rerender) {
   weekNotes.unshift(...chores.filter((c) => c.days_left > 0).map(choreNote));
   const laterList = (t.no_date || []).slice(0, 4);
   // Trop de post-it : on garde les plus urgents, le reste est résumé
-  const cap = (arr, n) => (arr.length > n ? [...arr.slice(0, n), h('a', { class: 'overflow', href: '#/taches' }, `+ ${arr.length - n} autres`)] : arr);
+  const cap = (arr, n0) => { const n = document.body.classList.contains('kiosk') ? Math.min(n0, 6) : n0; return capN(arr, n); };
+  const capN = (arr, n) => (arr.length > n ? [...arr.slice(0, n), h('a', { class: 'overflow', href: '#/taches' }, `+ ${arr.length - n} autre${arr.length - n > 1 ? "s" : ""}`)] : arr);
 
   // Coin des enfants : routine en images + étoiles
   const ICON = { dents: '🪥', habits: '👕', chaussures: '👟', petitdej: '🥣', toilettes: '🚽', mains: '🧼', cartable: '🎒', doudou: '🧸', bain: '🛁', pyjama: '🌙', histoire: '📖', lit: '🛏️', ranger: '🧺', manteau: '🧥' };
@@ -121,19 +146,46 @@ export async function dashboard(el, rerender) {
   const notes = (d.messages || []).map((m) => h('figure', { class: 'mot', 'data-c': m.color },
     h('blockquote', null, m.text), h('figcaption', null, '— ' + (m.author || ''))));
 
+  // Météo + tenue (en-tête) : icône, température, min/max, premier conseil
+  const w = d.weather;
+  const deg = (n) => (n == null ? '–' : `${n}°`);
+  const weatherEl = w ? h('div', { class: 'wx', role: 'group', 'aria-label': `Météo : ${w.now.label}, ${deg(w.now.temp)}. ${(w.advice || []).join('. ')}`, title: [w.now.label, ...(w.advice || [])].join(' · ') },
+    weatherIcon(w.now.icon_key),
+    h('div', { class: 'wxt' },
+      h('div', { class: 'wxl' }, h('span', { class: 'wxtemp' }, deg(w.now.temp)),
+        h('span', { class: 'wxrange', title: 'Minimum / maximum du jour' }, `${deg(w.today.min)} / ${deg(w.today.max)}`)),
+      h('div', { class: 'wxadv' }, (w.advice || [])[0] || w.now.label))) : null;
+
   // Colonne de droite : bloc-notes des courses + fiches
+  const kiosk = document.body.classList.contains('kiosk');
+  const low = d.stocks_low || [];
+  const maxShop = kiosk ? (low.length ? 4 : 5) : 8; const maxLow = kiosk ? 2 : 3; // l'écran 1920×1080 ne défile jamais : listes plafonnées
+    const lowLine = low.length ? h('p', { class: 'stocks-low', title: 'Stocks bas. « + » : déjà dans la liste de courses.' },
+    h('span', { class: 'sl-title' }, 'Stocks bas'),
+    ...low.slice(0, maxLow).map((x) => h('span', { class: 'slchip' + (x.in_shopping ? ' in' : '') + (x.level === 'vide' ? ' vide' : ''), 'aria-label': `${x.name}, ${x.level}${x.in_shopping ? ', déjà dans la liste' : ''}` }, x.in_shopping ? '+ ' : '', x.name)),
+    low.length > maxLow ? h('span', { class: 'sl-more' }, `+ ${low.length - maxLow}`) : null) : null;
   const shopping = h('a', { class: 'notepad', href: '#/courses', 'aria-label': 'Liste de courses' },
     h('h2', null, 'Courses ', h('span', { class: 'tally' }, String((d.shopping || []).length))),
-    (d.shopping || []).length ? h('ul', null, ...d.shopping.slice(0, 8).map((s) => h('li', null, s)), d.shopping.length > 8 ? h('li', { class: 'more' }, `… et ${d.shopping.length - 8} autres`) : null)
-      : h('p', null, 'Rien à acheter.'));
+    (d.shopping || []).length ? h('ul', null, ...d.shopping.slice(0, maxShop).map((s) => h('li', null, s)), d.shopping.length > maxShop ? h('li', { class: 'more' }, `… et ${d.shopping.length - maxShop} autres`) : null)
+      : h('p', null, 'Rien à acheter.'),
+    lowLine);
+  // Menu (Table & Panier) : titres seulement
+  const mn = d.menu;
+  const meal = (t) => (t ? h('span', { class: 'mt' }, t) : h('span', { class: 'mt none' }, 'pas encore prévu'));
+  const menuCard = mn ? h('section', { class: 'index menu', 'aria-label': 'Menu' }, h('h2', null, '🍽️ Menu'),
+    h('ul', null,
+      h('li', null, h('em', null, 'Ce midi'), meal(mn.today?.d)),
+      h('li', null, h('em', null, 'Ce soir'), meal(mn.today?.s)),
+      h('li', null, h('em', null, 'Demain midi'), meal(mn.tomorrow?.d))),
+    mn.link ? h('a', { class: 'mlink', href: mn.link, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir Table & Panier ↗') : null) : null;
   const card = (cls, title, rows) => rows.length ? h('section', { class: 'index ' + cls }, h('h2', null, title), h('ul', null, ...rows)) : null;
   // À surveiller : maison/voiture + papiers, une seule fiche compacte
   const watch = card('house', '👀 À surveiller', [
     ...(d.maintenance || []).map((m) => h('li', { class: (m.days_left ?? inDays(m.next_due)) < 0 ? 'late' : '' }, h('span', null, '🏠 ' + m.title), h('em', null, whenLabel(m.days_left ?? inDays(m.next_due))))),
-    ...(d.renewals || []).map((r) => h('li', null, h('span', null, '📎 ' + r.title), h('em', null, 'expire ' + dateFr(r.expires))))].slice(0, 5));
+    ...(d.renewals || []).map((r) => h('li', null, h('span', null, '📎 ' + r.title), h('em', null, 'expire ' + dateFr(r.expires))))].slice(0, kiosk ? 3 : 5));
   const trips = card('trip', '✈️ Prochain départ', (d.trips || []).map((v) => h('li', null, h('span', null, v.title), h('em', null, whenLabel(inDays(v.start))))));
   const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
-  const bills = card('bills', '🧾 Factures', (d.bills || []).slice(0, 4).map((b) => h('li', { class: (b.days_left ?? inDays(b.due)) < 0 ? 'late' : '' },
+  const bills = card('bills', '🧾 Factures', (d.bills || []).slice(0, kiosk ? 3 : 4).map((b) => h('li', { class: (b.days_left ?? inDays(b.due)) < 0 ? 'late' : '' },
     h('span', null, b.label, b.amount != null ? h('small', null, ' ' + eur.format(b.amount)) : null), h('em', null, whenLabel(b.days_left ?? inDays(b.due))))));
   const mail = d.decisions_count != null ? (d.decisions_count ? h('p', { class: 'envelope' }, h('strong', null, String(d.decisions_count)), ' décision(s) mail à prendre — sur le téléphone') : null)
     : d.mails_actionable ? h('p', { class: 'envelope' }, h('strong', null, String(d.mails_actionable)), ' mail(s) attendent une réponse — à traiter sur le téléphone') : null;
@@ -142,14 +194,16 @@ export async function dashboard(el, rerender) {
   const top = document.querySelector('.kiosk header.top');
   top?.querySelector('.legend')?.remove();
   top?.querySelector('.load')?.remove();
+  top?.querySelector('.wx')?.remove();
   if (top && legend) top.insertBefore(legend, top.querySelector('.clock'));
   if (top && loadEl) top.insertBefore(loadEl, legend || top.querySelector('.clock'));
+  if (top && weatherEl) top.insertBefore(weatherEl, loadEl || legend || top.querySelector('.clock'));
   el.append(
-    ...(top ? [] : [h('header', { class: 'bhead' }, loadEl, legend)]),
+    ...(top ? [] : [h('header', { class: 'bhead' }, weatherEl, loadEl, legend)]),
     ...(d.warnings?.length ? [h('p', { class: 'chalk-warn' }, 'Certaines données sont indisponibles.')] : []),
     week,
     h('div', { class: 'bmain' },
-      zone('À faire maintenant', cap(nowNotes, 9), 'Rien d’urgent. Profitez !', 'z-now'),
+      h('div', { class: 'zstack' }, zone('À faire maintenant', cap(nowNotes, 9), 'Rien d’urgent. Profitez !', 'z-now'), menuCard),
       h('div', { class: 'zstack' }, zone('Cette semaine', cap(weekNotes, 9), 'Semaine tranquille.', 'z-week'),
         laterList.length ? h('section', { class: 'zone z-later', 'aria-label': 'Quand on a le temps' }, h('h2', { class: 'chalk' }, 'Quand on a le temps'),
           h('ul', { class: 'chalk-list' }, ...laterList.map((x) => h('li', null, x.title, x.who ? magnet(x.who) : null)))) : null),
@@ -157,7 +211,7 @@ export async function dashboard(el, rerender) {
       h('aside', { class: 'side' }, shopping, bills, watch, mail)));
 
   // Couleurs : appliquées en JS (la CSP interdit les attributs style=)
-  [el, legend, loadEl].filter(Boolean).forEach((root) => {
+  [el, legend, loadEl, weatherEl].filter(Boolean).forEach((root) => {
     root.querySelectorAll('[data-c]').forEach((n) => n.style.setProperty('--pc', n.dataset.c));
     root.querySelectorAll('[data-w]').forEach((n) => n.style.setProperty('--w', n.dataset.w + '%'));
   });

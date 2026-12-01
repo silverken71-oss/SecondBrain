@@ -14,7 +14,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import __version__, bills, kids, mailflow, pro, services
+from typing import Literal
+
+from . import __version__, bills, kids, mailflow, pro, services, stocks
 from .auth import Principal, require
 from .config import Settings, load_settings
 from .connectors.base import ConnectorError
@@ -174,6 +176,17 @@ class MessageIn(BaseModel):
     text: str = Field(min_length=1, max_length=140)
     pinned: bool = False
     days: int = Field(3, ge=1, le=30)
+
+
+class StockIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    category: Literal["Bébé", "Pharmacie", "Ménager", "Épicerie"]
+    level: Literal["ok", "bas", "vide"] = "ok"
+    auto_add: bool = True
+
+
+class LevelIn(BaseModel):
+    level: Literal["ok", "bas", "vide"]
 
 
 def create_app(settings: Settings | None = None, clock: Callable | None = None,
@@ -504,6 +517,24 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     @app.delete("/api/messages/{mid}")
     def delete_message(mid: int, user: Principal = Adult):
         kids.delete_message(ctx, mid)
+        return {"deleted": True}
+
+    # ------------------------------------------------------------------ stocks
+    @app.get("/api/stocks")
+    def get_stocks(user: Principal = Child):
+        return stocks.list_stocks(ctx)
+
+    @app.post("/api/stocks")
+    def post_stock(body: StockIn, user: Principal = Adult):
+        return stocks.add_stock(ctx, body.name, body.category, body.level, body.auto_add)
+
+    @app.post("/api/stocks/{sid}/level")
+    def post_stock_level(sid: int, body: LevelIn, user: Principal = Child):
+        return stocks.set_level(ctx, sid, body.level)
+
+    @app.delete("/api/stocks/{sid}")
+    def delete_stock(sid: int, user: Principal = Adult):
+        stocks.delete_stock(ctx, sid)
         return {"deleted": True}
 
     # ------------------------------------------------------------------ static PWA

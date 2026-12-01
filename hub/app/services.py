@@ -11,7 +11,7 @@ from .commands.parser import ParsedCommand, parse_command
 from .connectors.base import ConnectorError
 from .family import event_who, extract_assignee
 from .context import AppContext
-from . import bills, kids, mailflow, pro
+from . import bills, kids, mailflow, pro, stocks
 from .shopping import shopping_links
 from .timeutil import as_date, to_iso
 
@@ -118,6 +118,9 @@ def build_dashboard(ctx: AppContext, role: str, user_name: str | None = None) ->
                        key=lambda t: t.get("due") or "")
     shop = [t["title"] for t in c.safe("Courses", lambda: ctx.tasks.list_tasks("Courses"), []) if not t["done"]]
     house = c.safe("Maison", lambda: maintenance_due(ctx, 30), [])
+    weather = c.safe("Météo", lambda: ctx.weather.forecast(now), None) if ctx.weather else None
+    menu = c.safe("Menu", ctx.menu.menu, None) if ctx.menu else None
+    low = c.safe("Stocks", lambda: stocks.low_stocks(ctx, shop), [])
 
     mails = 0
     renewals: list[dict] = []
@@ -140,7 +143,8 @@ def build_dashboard(ctx: AppContext, role: str, user_name: str | None = None) ->
             "trips": trips, "mails_actionable": mails, "family": ctx.settings.family_members,
             "childcare": kids.childcare(ctx, today, 2), "routines": kids.routines_view(ctx),
             "chores": kids.list_chores(ctx, 2), "messages": kids.list_messages(ctx, 3),
-            "load": kids.build_load(ctx, tasks, open_rem), "warnings": c.warnings}
+            "load": kids.build_load(ctx, tasks, open_rem), "weather": weather, "menu": menu,
+            "stocks_low": low, "warnings": c.warnings}
 
 
 def build_sync(ctx: AppContext, role: str) -> dict:
@@ -157,6 +161,7 @@ def build_sync(ctx: AppContext, role: str) -> dict:
         "calendar": c.safe("Agenda", lambda: with_who(ctx, ctx.calendar.list_events(today, today + timedelta(days=14))), []),
         "house_items": ctx.db.list_house_items(),
         "family": ctx.settings.family_members,
+        "stocks": stocks.list_stocks(ctx),
     }
     if adult:
         data["maintenance"] = ctx.db.list_maintenance()
