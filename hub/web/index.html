@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SecondBrain</title>
+<meta name="theme-color" content="#2F6FEB">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<div id="offline" class="offline" role="status" hidden></div>
+<header class="top"><h1 id="title">SecondBrain</h1><span id="pending" class="pill" hidden></span></header>
+<main id="main" tabindex="-1"></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<form id="cmd" class="cmd" autocomplete="off">
+  <label for="cmd-text" class="sr">Consigne</label>
+  <input id="cmd-text" type="text" placeholder="Dites ou écrivez une consigne…" enterkeyhint="send">
+  <button type="button" id="mic" class="mic" aria-label="Dicter une consigne" hidden>🎤</button>
+  <button type="submit" class="send">Envoyer</button>
+  <p id="mic-hint" class="hint" hidden>Utilisez la dictée du clavier</p>
+</form>
+<div id="result" class="sr" aria-live="polite"></div>
+<nav id="nav" class="nav" aria-label="Navigation principale"></nav>
+<div id="sheet-bg" class="sheet-bg" hidden></div>
+<div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <h2 id="sheet-title">Vérifier la consigne</h2>
+  <p id="sheet-intent" class="intent"></p>
+  <p id="sheet-text"></p>
+  <div class="row"><button id="sheet-cancel" class="btn ghost" type="button">Annuler</button><button id="sheet-ok" class="btn" type="button">Valider</button></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
