@@ -4,7 +4,7 @@ Assistant de vie familial auto-hébergé (Nextcloud + Paperless-ngx + Hub FastAP
 
 ## Lire en premier (économie de tokens)
 - `docs/03-ARCHITECTURE.md` : contrat (connecteurs, API, routeur IA, consignes). Source de vérité.
-- `graphify-out/GRAPH_REPORT.md` si présent : carte du code. Préférer `graphify query "<question>"` à la relecture de fichiers.
+- `hub/graphify-out/GRAPH_REPORT.md` : carte du code (graphify). Préférer `graphify query "<question>" --graph hub/graphify-out/graph.json` à la relecture de fichiers. Mettre à jour : `graphify update hub` (local, sans IA).
 - Ne pas relire `.claude/skills/asd-ste100` ni `ecc-*` (tiers, déjà évalués).
 
 ## Commandes

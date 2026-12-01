@@ -92,6 +92,7 @@ Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:ro
 | POST | `/api/tasks/{id}/done` | enfant | tâche |
 | GET | `/api/shopping` | enfant | `[{id, title, done, links[]}]` (liens de recherche marchands) |
 | POST | `/api/shopping` `{items:[str]}` | enfant | liste |
+| POST | `/api/shopping/{id}/done` | enfant | article coché |
 | GET | `/api/calendar?days=7` | enfant | `[{id, title, start, end, calendar, location}]` |
 | GET | `/api/mails` | adulte | `[{id, account, from, subject, date, snippet, needs_reply}]` |
 | POST | `/api/mails/{account}/{id}/draft` `{instructions?}` | adulte | `{draft, provider, saved:true}` — brouillon enregistré dans IMAP, **jamais envoyé** |
@@ -104,6 +105,12 @@ Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:ro
 | POST | `/api/trips/{id}/checklist` | adulte | génère la check-list type (papiers, santé, maison, valise) |
 | POST | `/api/commands` `{text, dry_run=true}` | enfant | `{intent, params, preview, executed, result?}` |
 | GET | `/api/sync` | enfant | instantané complet pour le cache hors ligne de la PWA |
+
+Précisions d'implémentation :
+- Enfant : peut cocher ses tâches et les courses ; `rappel.creer` / `note.creer` → aperçu seulement (403 à l'exécution) ; pas de mails ni documents dans `/api/today` et `/api/sync`.
+- Échéance d'un document : champ personnalisé Paperless « Expiration » ou « Échéance ».
+- Variables en plus : `SB_SCHEDULER` (0 = désactivé), `SB_WEB_DIR`, `SB_PAPERLESS_PUBLIC_URL` (liens vus depuis le téléphone), `SB_NTFY_TOKEN` (ntfy refuse l'anonyme).
+- Sans règle reconnue, l'IA (si configurée) reformule la consigne, puis les règles l'analysent à nouveau.
 
 Une erreur de connecteur ne casse pas `/api/today` : le bloc concerné est vide et `warnings[]` explique.
 

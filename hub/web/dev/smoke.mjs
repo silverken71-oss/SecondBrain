@@ -7,7 +7,12 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 8765, BASE = `http://127.0.0.1:${PORT}`, SHOTS = '/tmp/claude-0/shots';
-const srv = spawn('python3', [path.join(here, 'mock_server.py'), String(PORT)], { stdio: 'ignore' });
+// SB_BACKEND=real : teste le vrai backend FastAPI en mode démo (au lieu du mock)
+const real = process.env.SB_BACKEND === 'real';
+const srv = real
+  ? spawn(path.join(here, '..', '..', '.venv', 'bin', 'uvicorn'), ['app.main:app', '--port', String(PORT)],
+      { cwd: path.join(here, '..', '..'), stdio: 'ignore', env: { ...process.env, SB_DEMO: '1', SB_SCHEDULER: '0', SB_DATA_DIR: '/tmp/claude-0/sbdata' } })
+  : spawn('python3', [path.join(here, 'mock_server.py'), String(PORT)], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 const errors = []; let fail = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
@@ -23,7 +28,7 @@ try {
   await p.waitForSelector('text=Agenda du jour');
   ok(true, 'Aujourd’hui chargé');
   await p.screenshot({ path: SHOTS + '/today.png' });
-  for (const [h, t] of [['courses', 'Lait'], ['taches', 'Nettoyer'], ['documents', 'Passeport'], ['agenda', 'Dentiste'], ['mails', 'Devis'], ['maison', 'chaudière'], ['voyages', 'Bretagne'], ['reglages', 'Connexion'], ['plus', 'Réglages']]) {
+  for (const [h, t] of [['courses', 'Lait'], ['taches', 'Nettoyer'], ['documents', 'Passeport'], ['agenda', real ? 'pédiatre' : 'Dentiste'], ['mails', 'Devis'], ['maison', 'chaudière'], ['voyages', real ? 'Lisbonne' : 'Bretagne'], ['reglages', 'Connexion'], ['plus', 'Réglages']]) {
     await p.goto(`${BASE}/#/${h}`); await p.waitForSelector(`text=${t}`, { timeout: 4000 }); ok(true, 'écran ' + h);
   }
   await p.goto(`${BASE}/#/documents`); await p.waitForSelector('text=🔒'); ok(true, 'badge sensible');
@@ -33,7 +38,7 @@ try {
   await p.goto(`${BASE}/#/aujourdhui`);
   await p.fill('#cmd-text', 'ajoute du pain aux courses'); await p.press('#cmd-text', 'Enter');
   await p.waitForSelector('#toast.show');
-  ok(/pain/.test(await p.textContent('#toast')), 'consigne courses exécutée : ' + (await p.textContent('#toast')));
+  ok(/pain/i.test(await p.textContent('#toast')), 'consigne courses exécutée : ' + (await p.textContent('#toast')));
   await p.fill('#cmd-text', 'rappelle-moi demain d’appeler le garage'); await p.press('#cmd-text', 'Enter');
   await p.waitForSelector('#sheet:not([hidden])'); await p.waitForTimeout(400); await p.screenshot({ path: SHOTS + '/sheet.png' });
   await p.click('#sheet-ok'); await p.waitForSelector('#sheet', { state: 'hidden' }); ok(true, 'aperçu puis validation');

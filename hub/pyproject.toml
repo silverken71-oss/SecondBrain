@@ -1,0 +1,29 @@
+[project]
+name = "secondbrain-hub"
+version = "0.1.0"
+description = "SecondBrain Hub - family dashboard backend"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "httpx>=0.27",
+  "caldav>=1.3",
+  "icalendar>=5.0",
+  "python-dateutil>=2.9",
+  "pydantic>=2.6",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

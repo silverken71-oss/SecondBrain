@@ -208,10 +208,10 @@ services:
       SB_DEMO: ${SB_DEMO:-0}
       SB_DATA_DIR: /data
       SB_USERS: ${SB_USERS:?définir SB_USERS}
-      SB_TZ: ${SB_TZ:-Europe/Paris}
-      SB_CALDAV_URL: http://nextcloud/remote.php/dav
-      SB_CALDAV_USER: ${SB_CALDAV_USER:-}
-      SB_CALDAV_PASSWORD: ${SB_CALDAV_PASSWORD:-}
+      SB_SCHEDULER: ${SB_SCHEDULER:-1}
+      SB_NEXTCLOUD_URL: http://nextcloud
+      SB_NEXTCLOUD_USER: ${SB_NEXTCLOUD_USER:-}
+      SB_NEXTCLOUD_PASSWORD: ${SB_NEXTCLOUD_PASSWORD:-}
       SB_PAPERLESS_URL: http://paperless:8000
       SB_PAPERLESS_PUBLIC_URL: https://docs.${TS_HOST}
       SB_PAPERLESS_TOKEN: ${SB_PAPERLESS_TOKEN:-}

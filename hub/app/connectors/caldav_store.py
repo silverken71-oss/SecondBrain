@@ -1,0 +1,157 @@
+"""Nextcloud CalDAV connectors: tasks (VTODO) and calendar events (VEVENT)."""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date, datetime, time, timedelta, timezone
+
+import icalendar
+
+from ..timeutil import TZ, parse_iso, to_iso
+from .base import ConnectorError
+
+log = logging.getLogger("secondbrain.caldav")
+
+REMINDER_HOUR = 9  # alarm time for date-only reminders
+
+
+def make_client(base_url: str, user: str, password: str):
+    """Build a caldav client for a Nextcloud server (lazy import keeps tests offline)."""
+    import caldav
+
+    return caldav.DAVClient(url=base_url.rstrip("/") + "/remote.php/dav", username=user, password=password)
+
+
+def _py(value):
+    """icalendar property -> python date/datetime/str."""
+    return getattr(value, "dt", value)
+
+
+def _norm_dt(v) -> str | None:
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return to_iso(v if v.tzinfo else v.replace(tzinfo=TZ))
+    return to_iso(v)
+
+
+def build_vtodo(title: str, due: str | None, reminder: bool, uid: str | None = None) -> str:
+    """Serialize a VTODO (with DUE and, for reminders, a VALARM) to iCalendar text."""
+    cal = icalendar.Calendar()
+    cal.add("prodid", "-//SecondBrain Hub//FR")
+    cal.add("version", "2.0")
+    todo = icalendar.Todo()
+    todo.add("uid", uid or str(uuid.uuid4()))
+    todo.add("summary", title)
+    todo.add("dtstamp", datetime.now(timezone.utc))
+    todo.add("status", "NEEDS-ACTION")
+    due_v = parse_iso(due)
+    if due_v is not None:
+        todo.add("due", due_v)
+    if reminder and due_v is not None:
+        when = due_v if isinstance(due_v, datetime) else datetime.combine(due_v, time(REMINDER_HOUR), TZ)
+        alarm = icalendar.Alarm()
+        alarm.add("action", "DISPLAY")
+        alarm.add("description", title)
+        alarm.add("trigger", when.astimezone(timezone.utc))
+        todo.add_component(alarm)
+    cal.add_component(todo)
+    return cal.to_ical().decode()
+
+
+def _todo_to_dict(obj, list_name: str) -> dict:
+    comp = obj.icalendar_component
+    return {
+        "id": str(comp.get("UID")),
+        "title": str(comp.get("SUMMARY", "")),
+        "due": _norm_dt(_py(comp.get("DUE"))) if comp.get("DUE") else None,
+        "done": str(comp.get("STATUS", "")).upper() == "COMPLETED",
+        "list": list_name,
+    }
+
+
+class CalDavTaskStore:
+    LISTS = ("Tâches", "Courses", "Rappels")
+
+    def __init__(self, client):
+        self._client = client
+
+    def _calendars(self) -> dict:
+        try:
+            return {c.name: c for c in self._client.principal().calendars()}
+        except Exception as exc:  # network/auth errors from caldav are varied
+            log.warning("CalDAV indisponible: %s", type(exc).__name__)
+            raise ConnectorError("Nextcloud (tâches) est injoignable.") from exc
+
+    def _cal(self, list_name: str):
+        cals = self._calendars()
+        if list_name not in cals:
+            raise ConnectorError(f"La liste « {list_name} » est introuvable dans Nextcloud.")
+        return cals[list_name]
+
+    def list_lists(self) -> list[str]:
+        return [n for n in self._calendars() if n in self.LISTS]
+
+    def list_tasks(self, list_name: str) -> list[dict]:
+        cal = self._cal(list_name)
+        try:
+            todos = cal.todos(include_completed=True)
+        except Exception as exc:
+            raise ConnectorError("Nextcloud (tâches) est injoignable.") from exc
+        return [_todo_to_dict(t, list_name) for t in todos]
+
+    def add_task(self, title, due=None, list_name="Tâches", reminder=False) -> dict:
+        cal = self._cal(list_name)
+        uid = str(uuid.uuid4())
+        try:
+            cal.save_todo(ical=build_vtodo(title, due, reminder, uid))
+        except Exception as exc:
+            raise ConnectorError("Impossible d'enregistrer la tâche dans Nextcloud.") from exc
+        return {"id": uid, "title": title, "due": due, "done": False, "list": list_name}
+
+    def complete_task(self, task_id: str) -> dict:
+        for name, cal in self._calendars().items():
+            if name not in self.LISTS:
+                continue
+            for t in cal.todos(include_completed=False):
+                if str(t.icalendar_component.get("UID")) == task_id:
+                    t.complete()
+                    d = _todo_to_dict(t, name)
+                    d["done"] = True
+                    return d
+        raise ConnectorError("Tâche introuvable.")
+
+
+class CalDavCalendarStore:
+    """Events from every Nextcloud calendar that is not one of the task lists."""
+
+    def __init__(self, client):
+        self._client = client
+
+    def list_events(self, start, end) -> list[dict]:
+        s = datetime.combine(start, time.min, TZ) if not isinstance(start, datetime) else start
+        e = datetime.combine(end, time.max, TZ) if not isinstance(end, datetime) else end
+        out: list[dict] = []
+        try:
+            cals = self._client.principal().calendars()
+        except Exception as exc:
+            raise ConnectorError("Nextcloud (agenda) est injoignable.") from exc
+        for cal in cals:
+            if cal.name in CalDavTaskStore.LISTS:
+                continue
+            try:
+                found = cal.search(event=True, start=s, end=e, expand=True)
+            except Exception as exc:
+                log.warning("Agenda %s illisible: %s", cal.name, type(exc).__name__)
+                continue
+            for ev in found:
+                comp = ev.icalendar_component
+                st = _py(comp.get("DTSTART"))
+                en = _py(comp.get("DTEND")) if comp.get("DTEND") else st
+                out.append({
+                    "id": str(comp.get("UID")) + "@" + (_norm_dt(st) or ""),
+                    "title": str(comp.get("SUMMARY", "")),
+                    "start": _norm_dt(st), "end": _norm_dt(en),
+                    "calendar": cal.name, "location": str(comp.get("LOCATION", "")) or None,
+                })
+        return sorted(out, key=lambda x: x["start"] or "")
