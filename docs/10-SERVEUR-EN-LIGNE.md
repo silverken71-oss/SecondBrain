@@ -1,190 +1,122 @@
-# 10 - Serveur en ligne (Oracle Cloud, gratuit)
+# 10 - Installation en 15 minutes, sans terminal
 
-But : faire tourner SecondBrain sur un serveur en ligne, gardé privé par Tailscale.
-Les points marqués **à vérifier** viennent de ma mémoire. Relisez-les sur le site d'Oracle.
+But : mettre SecondBrain sur un serveur gratuit d'Oracle Cloud. Vous ne tapez aucune commande.
+Seuls vos appareils (réseau privé Tailscale) peuvent voir le serveur.
 
-## A. Pourquoi et schéma
+Les libellés Oracle et Tailscale peuvent varier légèrement. Cherchez le mot le plus proche.
 
-- Le PC de la maison n'a plus besoin d'être allumé.
-- Les documents restent chiffrés sur le disque du serveur.
-- Rien n'est public : seuls vos appareils Tailscale voient le serveur.
-- L'iMac garde l'écran de la famille et les sauvegardes.
+Il vous faut : une carte bancaire (simple vérification Oracle), un téléphone, un ordinateur, un stylo et du papier.
 
-```
- Téléphones / PC / iMac (Tailscale)
-        │  HTTPS privé (*.ts.net)
-        ▼
- Serveur Oracle (France, arm64)         iMac « imac-ecran »
-  Hub 443 · Nextcloud 8443              écran famille
-  Paperless 8444 · ntfy 8445     ───►   coffre restic (port 8000)
-  Ollama (IA locale)             sauvegarde chaque nuit
-  disque de données chiffré LUKS
-```
+## A. Tailscale (le réseau privé)
 
-Fichiers : `infra/cloud/` (compose, scripts, `restaurer.md`).
+1. Sur l'ordinateur, ouvrez https://login.tailscale.com et créez un compte. Vous arrivez sur la console (page « Machines »).
+2. Menu du haut : cliquez sur **DNS**.
+3. Section « MagicDNS » : si le bouton **Enable MagicDNS** est visible, cliquez dessus. Vous voyez « MagicDNS enabled ».
+4. En bas de la page DNS, section « HTTPS Certificates » : cliquez sur **Enable HTTPS**. Confirmez. Vous voyez « HTTPS enabled ».
+5. Sur cette même page DNS, en haut, repérez le nom de votre réseau : il finit par `.ts.net` (exemple : `tail1a2b3.ts.net`). Notez-le sur papier.
+6. Menu du haut : **Settings**, puis dans la colonne de gauche **Keys**.
+7. Cliquez sur **Generate auth key…**.
+8. Laissez « Reusable » décoché. Mettez « Expiration » à **1 day**. Cliquez sur **Generate key**.
+9. Cliquez sur l'icône de copie à côté de la clé (elle commence par `tskey-auth-`). Gardez cet onglet ouvert : vous allez la coller à l'étape B.
+10. Sur le téléphone : installez l'appli **Tailscale** (App Store ou Play Store), ouvrez-la et connectez-vous avec le même compte. Vous voyez « Connected ».
 
-## B. Créer le compte Oracle
+## B. Oracle Cloud (le serveur)
 
-- [ ] Allez sur oracle.com/fr/cloud/free et cliquez sur « Start for free ».
-- [ ] Entrez votre e-mail, votre nom et votre pays : France.
-- [ ] Choisissez la **région d'origine** : France Sud (Marseille) ou France Centre (Paris).
-- [ ] Attention : la région d'origine ne se change plus après la création. **À vérifier**.
-- [ ] Entrez une carte bancaire. C'est une simple vérification.
-- [ ] Attendez le mail d'activation. Cela peut prendre quelques heures.
+1. Créez un compte sur https://www.oracle.com/fr/cloud/free (« Start for free »). Choisissez une région en France ou en Europe. La région ne se change plus ensuite.
+2. Connectez-vous à la console Oracle. Menu en haut à gauche (trois barres) : **Compute**, puis **Instances**.
+3. Cliquez sur **Create instance**.
+4. Champ « Name » : tapez `secondbrain`.
+5. Section « Image and shape », bouton **Edit** puis **Change image** : choisissez **Canonical Ubuntu**, version **24.04**. Cliquez sur **Select image**.
+6. Même section, **Change shape** : choisissez « Ampere », cochez **VM.Standard.A1.Flex**. Mettez **4** OCPU et **24** Go de mémoire. Cliquez sur **Select shape**.
+7. Section « Networking » : ne changez rien. « Assign a public IPv4 address » doit rester sur oui.
+8. Section « Add SSH keys » : choisissez **Generate a key pair for me**. Cliquez sur **Save private key** et gardez le fichier (clé de secours, ne l'envoyez à personne).
+9. Section « Boot volume » : cochez **Specify a custom boot volume size** et tapez **200** (Go).
+10. En bas, cliquez sur **Show advanced options**. Onglet **Management**.
+11. Dans « Initialization script », choisissez **Paste cloud-init script**.
+12. Dans un nouvel onglet, ouvrez https://raw.githubusercontent.com/silverken71-oss/SecondBrain/claude/secondbrain-mvp/infra/cloud/oracle-init.sh puis sélectionnez tout le texte (Ctrl+A) et copiez (Ctrl+C).
+13. Collez-le dans la zone « Initialization script » (Ctrl+V).
+14. Repérez la ligne qui commence par `TS_AUTHKEY=` (en haut du texte collé) et remplacez `COLLEZ_ICI_VOTRE_CLE_TAILSCALE` par la clé copiée à l'étape A9. Gardez les deux apostrophes autour. La ligne ressemble à `TS_AUTHKEY='tskey-auth-...'`.
+15. Cliquez sur **Create** (en bas). Vous voyez l'instance en « Provisioning » (orange), puis « Running » (vert).
 
-Limites « Always Free » utiles ici (**à vérifier**) :
-- Jusqu'à 4 OCPU et 24 Go de mémoire sur les machines Ampere A1 (arm64).
-- Jusqu'à 200 Go de stockage disque au total (disque de démarrage compris).
-- Si la page affiche « Out of host capacity » : réessayez plus tard.
-- Essayez aussi un autre « domaine de disponibilité » dans la liste.
-- Réessayer le matin tôt ou le week-end marche souvent.
+Si Oracle affiche « Out of capacity for shape VM.Standard.A1.Flex » : réessayez dans quelques heures (tôt le matin ou le week-end), ou changez de « Availability domain » à l'étape 5 (section « Placement »).
 
-Compte « Pay As You Go » (**à vérifier**) :
-- [ ] Passez le compte en Pay As You Go, en restant dans les limites gratuites.
-- [ ] Oracle dit que cela réduit le risque de récupération de la machine.
-- [ ] Vous ne payez rien tant que vous restez dans les limites. Mettez une alerte de budget à 1 €.
+## C. Attendre, puis ouvrir la page d'installation
 
-## C. Créer la machine
+1. Attendez 15 à 20 minutes. Le serveur s'installe seul.
+2. Sur le téléphone, vérifiez que Tailscale est « Connected ».
+3. Dans le navigateur du téléphone, tapez `https://secondbrain.VOTRE-RESEAU.ts.net:8446` (remplacez par le nom noté en A5).
+4. Vous voyez soit « Installation en cours » (patientez, la page se met à jour), soit la page « Installer SecondBrain ».
+5. Si la page ne s'ouvre pas : voir la partie G.
 
-- [ ] Console Oracle : Compute > Instances > Create instance.
-- [ ] Nom : `serveur`.
-- [ ] Image : Canonical Ubuntu 24.04 (version aarch64 / ARM).
-- [ ] Forme : VM.Standard.A1.Flex, 4 OCPU, 24 Go de mémoire.
-- [ ] Réseau : gardez l'adresse IP publique (utile seulement pour la première connexion).
-- [ ] Clé SSH : « Generate a key pair » et téléchargez les deux fichiers. Gardez-les.
-- [ ] Volume de démarrage : 50 Go.
-- [ ] Cliquez sur « Create ».
-- [ ] Menu Storage > Block volumes > Create : 150 Go, nom `donnees`.
-- [ ] Ouvrez l'instance, onglet « Attached block volumes », puis « Attach block volume ».
-- [ ] Type d'attachement : « Paravirtualized ». Cela évite des commandes iSCSI. **À vérifier**.
-- [ ] Pare-feu Oracle (Security list) : ne rajoutez **aucune** règle d'entrée.
-- [ ] Tailscale marche sans port ouvert, car il part du serveur vers l'extérieur.
-- [ ] Oracle chiffre déjà les volumes au repos. C'est une couche en plus, pas la protection principale.
-- [ ] La vraie protection est le chiffrement LUKS, dont vous seuls avez la phrase.
+## D. La page « Installer SecondBrain »
 
-## D. Installer
+1. Lisez la phrase proposée (6 mots). Vous pouvez cliquer sur **Utiliser cette idée**, ou écrire la vôtre (20 caractères ou 5 mots minimum).
+2. **Écrivez la phrase sur papier maintenant.** Sans elle, personne ne peut rouvrir vos documents. Personne ne peut la retrouver.
+3. Tapez la phrase dans les deux champs si vous avez choisi la vôtre.
+4. Cochez **J'ai écrit ma phrase sur papier**.
+5. Tapez les prénoms : 1 ou 2 adultes, et jusqu'à 3 enfants (un seul mot par prénom).
+6. Cliquez sur **Installer**. Vous voyez « Installation en cours » avec l'étape du moment.
+7. Attendez 10 à 20 minutes. Ne fermez pas le serveur. Vous pouvez fermer la page et revenir.
 
-Connectez-vous : `ssh -i cle.key ubuntu@<adresse-ip-publique>`.
+## E. La fiche de secours
 
-- [ ] `sudo apt-get install -y git`
-- [ ] `git clone <adresse-de-votre-depot> SecondBrain`
-- [ ] `cd SecondBrain/infra/cloud/scripts`
-- [ ] Étape 1 : `sudo ./01-preparer-serveur.sh`
-- [ ] Ouvrez le lien Tailscale affiché et connectez-vous avec votre compte.
-- [ ] Console Tailscale > DNS : activez « MagicDNS » et « HTTPS Certificates ».
-- [ ] Sur votre PC avec Tailscale : `ssh ubuntu@serveur`. Cela doit marcher.
-- [ ] Alors fermez SSH sur Internet : `sudo ./01-preparer-serveur.sh --fermer-ssh`.
-- [ ] Si le serveur ne répond plus via Tailscale, vérifiez les règles : voir partie I.
-- [ ] Trouvez le disque : `lsblk`. Le disque de 150 Go n'a pas de point de montage.
-- [ ] Étape 2 : `sudo ./02-volume-chiffre.sh /dev/oracleoci/oraclevdb`.
-- [ ] Tapez `EFFACER` pour confirmer. Choisissez une longue phrase secrète.
-- [ ] **Écrivez la phrase sur papier tout de suite.**
-- [ ] Étape 3 : `sudo ./03-demarrer.sh`. Comptez 10 à 20 minutes.
-- [ ] Les mots de passe sont dans `sudo cat /srv/secondbrain/config/.env`.
-- [ ] Les services démarrent seuls. Le modèle IA `qwen2.5:3b` se télécharge.
+1. À la fin, la page « Fiche de secours » s'affiche toute seule sur l'appareil qui a lancé l'installation. Les autres appareils ne la voient pas.
+2. Cliquez sur **Imprimer**, ou recopiez sur papier : le mot de passe des sauvegardes et les liens personnels.
+3. Chaque personne a son lien. Sur le téléphone de chaque personne : ouvrez son lien (bouton **Ouvrir sur ce téléphone** si c'est le sien).
+4. Le lien « Écran de l'iMac » sert à l'iMac de la famille.
+5. Cochez **J'ai tout noté** et cliquez sur **J'ai tout noté, terminer**. La page ne s'affichera plus jamais. Le serveur ne garde que des empreintes des liens.
+6. Rangez la feuille avec la phrase secrète dans un lieu sûr. Ne la photographiez pas.
+7. Vous voyez ensuite la page « SecondBrain fonctionne » avec la liste des services et l'espace disque. Le modèle d'IA finit de se télécharger encore quelques minutes.
 
-Image arm64 : toutes les images du compose ont été vérifiées. Tika et Gotenberg marchent aussi.
-L'IA tourne sur le processeur : attendez-vous à quelques secondes par réponse.
+## F. Après un redémarrage du serveur
 
-Charge normale (**à vérifier** avec Oracle, onglet Metrics) :
-- Paperless, Nextcloud et les tâches planifiées font peu de calcul.
-- Ollama ne calcule que quand on le sollicite.
-- Un minuteur hebdomadaire fait un entretien léger (nettoyage Docker, petite question à l'IA).
+Le coffre se referme à chaque redémarrage. C'est voulu : un voleur de disque ne lit rien.
 
-Règle de récupération des machines inactives (**à vérifier**, texte exact sur le site d'Oracle) :
-Oracle peut reprendre une machine gratuite si, pendant 7 jours, les trois valeurs sont basses.
-- Processeur (95e centile) sous 20 %.
-- Réseau sous 20 %.
-- Mémoire sous 20 % (machines A1 seulement).
-Ce stack peut rester sous ces seuils. D'où le conseil Pay As You Go de la partie B.
+1. Ouvrez la même adresse : `https://secondbrain.VOTRE-RESEAU.ts.net:8446`.
+2. Vous voyez « Déverrouiller le coffre ». Tapez la phrase secrète. Cliquez sur **Déverrouiller**.
+3. Attendez 2 à 5 minutes. La page « SecondBrain fonctionne » revient.
+4. Après 5 phrases fausses, la page se bloque 15 minutes.
+5. Les mises à jour automatiques ne redémarrent jamais le serveur.
 
-## E. Tailscale sur les téléphones et PC
+## G. Problèmes fréquents
 
-- [ ] Installez l'appli Tailscale (Play Store, App Store, tailscale.com/download).
-- [ ] Connectez-vous avec **le même compte** que le serveur.
-- [ ] Ouvrez `https://serveur.<votre-reseau>.ts.net` (le script affiche l'adresse exacte).
-- [ ] Le cadenas est vert : c'est un vrai HTTPS.
-- [ ] Android (Chrome) : menu > « Installer l'application ».
-- [ ] iPhone (Safari) : Partager > « Sur l'écran d'accueil ».
-- [ ] Nextcloud : `https://serveur.<réseau>.ts.net:8443`. Utilisez cette adresse dans l'appli.
-- [ ] Paperless : port `8444`. ntfy : port `8445`.
-- [ ] Appli ntfy : adresse du serveur `https://serveur.<réseau>.ts.net:8445`.
+- **La page ne s'ouvre pas.** Vérifiez : Tailscale « Connected » sur le téléphone ; 20 minutes écoulées ; nom du réseau exact ; adresse en `https://` avec `:8446`.
+- **« Un problème est survenu », ou la page n'arrive jamais.** Les étapes A3 et A4 sont probablement oubliées (MagicDNS, HTTPS). Faites-les : l'installation réessaie toute seule pendant 30 minutes. Passé ce délai, voir la ligne suivante.
+- **Message sur la clé Tailscale.** La clé est périmée (1 jour) ou mal collée. Créez-en une autre (A6 à A9). Dans Oracle, ouvrez l'instance, cliquez sur **More actions**, puis **Terminate** (cochez la suppression du volume de démarrage), et recommencez la partie B. Même remède si l'installation reste bloquée sur une erreur après 30 minutes.
+- **L'installation des services a échoué.** Sur la page, cliquez sur **Reprendre l'installation**. Cela ne perd rien.
+- **Le coffre ne s'ouvre pas.** La phrase est sensible aux majuscules et au clavier. Essayez-la lentement.
+- **Phrase perdue.** Rien ne peut être récupéré. Il faut tout recommencer (partie B).
+- **Aller voir ce qui s'est passé (avancé).** Le journal est `/var/log/secondbrain-init.log` ; la console Oracle (Cloud Shell, console série) ou la clé SSH de secours donnent accès au serveur.
 
-Droits conseillés (ACL Tailscale, console > Access controls) :
+Sécurité en deux phrases : seuls les appareils connectés à votre Tailscale ouvrent ces pages. Le disque de vos données est chiffré avec votre phrase, que le serveur ne garde jamais.
 
-```json
-{
-  "tagOwners": { "tag:serveur": ["autogroup:admin"] },
-  "acls": [
-    {"action":"accept","src":["autogroup:member"],"dst":["tag:serveur:443,8443,8444,8445"]},
-    {"action":"accept","src":["imac-ecran"],"dst":["tag:serveur:443"]},
-    {"action":"accept","src":["tag:serveur"],"dst":["imac-ecran:8000"]},
-    {"action":"accept","src":["autogroup:admin"],"dst":["tag:serveur:22"]}
-  ],
-  "ssh": [
-    {"action":"accept","src":["autogroup:admin"],"dst":["tag:serveur"],"users":["ubuntu"]}
-  ]
-}
-```
+---
 
-Exemple à adapter : mettez l'étiquette `tag:serveur` sur la machine, et nommez vos appareils.
+# Annexe : installation manuelle (avancé)
 
-## F. Sauvegardes vers l'iMac et fiche de secours
+Pour les personnes à l'aise avec un terminal. Les scripts sont dans `infra/cloud/scripts/`.
 
-L'iMac garde un serveur restic en « ajout seul » (voir `docs/09-IMAC-ETAPE-1.md`).
-Le serveur peut ajouter des copies, mais jamais effacer les anciennes.
+**Chemin automatique (ce qu'utilise l'installation sans terminal)**
+- `infra/cloud/oracle-init.sh` : texte collé dans Oracle ; clone le dépôt dans `/opt/secondbrain` et lance `00-bootstrap.sh`.
+- `00-bootstrap.sh` : mises à jour automatiques, Docker et Tailscale (dépôts officiels), service `secondbrain-coffre` (page web, `127.0.0.1:8446`, publiée par `tailscale serve`). État dans `/var/lib/secondbrain/state`.
+- `infra/cloud/unlock/unlock.py` : pages d'installation, de déverrouillage et d'état. Tests : `cd infra/cloud/unlock && python3 -m pytest -q`.
+- Le coffre est un fichier LUKS2, `/srv/secondbrain.luks` (taille : espace libre moins 25 Go, 40 Go minimum), monté sur `/srv/secondbrain`.
+- Pare-feu : les règles `iptables` d'Oracle ne sont pas modifiées (Oracle déconseille de les remplacer). Tailscale ajoute ses propres règles. Les services écoutent seulement sur `127.0.0.1`. Le port 22 reste l'accès de secours par clé SSH.
 
-- [ ] Sur le serveur : `sudo ./sauvegarde.sh --installer`.
-- [ ] Entrez le mot de passe de l'utilisateur `serveur` créé sur l'iMac.
-- [ ] Le script affiche un mot de passe restic **une seule fois**. Écrivez-le sur papier.
-- [ ] Tapez `OK`. Le minuteur tourne ensuite chaque nuit vers 3 h 15.
-- [ ] Test : `sudo ./sauvegarde.sh`. Puis `sudo systemctl list-timers 'secondbrain-*'`.
-- [ ] Une fois par mois, nettoyez les vieilles copies **depuis l'iMac**
-      (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune`, avec accès direct au dépôt).
-- [ ] Option : deuxième copie sur un Hetzner Storage Box ou un disque USB (à décrire plus tard).
-- [ ] Une fois par trimestre, essayez une restauration : `infra/cloud/scripts/restaurer.md`.
+**Chemin manuel avec un disque séparé (machine déjà créée, accès SSH)**
+1. `sudo apt-get install -y git`, puis cloner le dépôt et `cd infra/cloud/scripts`.
+2. `sudo ./01-preparer-serveur.sh` (Docker, Tailscale, pare-feu ; ouvrir le lien Tailscale affiché).
+3. `sudo ./02-volume-chiffre.sh /dev/oracleoci/oraclevdb` (disque séparé ; écrire la phrase sur papier).
+4. `sudo ./03-demarrer.sh` (10 à 20 minutes). Mots de passe : `sudo cat /srv/secondbrain/config/.env`.
+5. Après un redémarrage : `sudo ./deverrouiller.sh` (gère aussi le coffre en fichier).
 
-**Fiche de secours** (papier, dans un lieu sûr) :
-- [ ] La phrase secrète du disque LUKS.
-- [ ] Le mot de passe restic.
-- [ ] Le compte Tailscale (e-mail et mot de passe, ou méthode de connexion).
-- [ ] Le compte Oracle (e-mail et mot de passe).
-- [ ] Le mot de passe du serveur de sauvegarde de l'iMac.
-- [ ] Ne photographiez pas cette fiche. Ne l'envoyez par aucun message.
+**Sauvegardes vers l'iMac (facultatif, après l'installation)**
+- `sudo ./sauvegarde.sh --installer` : demande le mot de passe de l'utilisateur `serveur` de l'iMac (voir `docs/09-IMAC-ETAPE-1.md`). Le mot de passe restic de la fiche de secours est réutilisé. Minuteur chaque nuit vers 3 h 15.
+- Test : `sudo ./sauvegarde.sh`. Restauration : `infra/cloud/scripts/restaurer.md`. Dépôt en ajout seul : nettoyage mensuel à faire depuis l'iMac.
+- La page d'état affiche la date de la dernière sauvegarde.
 
-## G. Après un redémarrage
-
-Le disque reste fermé après un redémarrage. C'est voulu : un voleur de disque ne lit rien.
-Les redémarrages sont rares (panne, maintenance Oracle). L'écran de l'iMac affiche « hors ligne » entre-temps.
-
-- [ ] Un adulte se connecte : `ssh ubuntu@serveur` (Tailscale).
-- [ ] `cd SecondBrain/infra/cloud && sudo ./deverrouiller.sh`.
-- [ ] Tapez la phrase secrète.
-- [ ] Attendez 2 à 5 minutes. L'écran de l'iMac revient tout seul.
-- [ ] Les mises à jour automatiques ne redémarrent jamais le serveur. Redémarrez-le à la main, un jour choisi.
-
-## H. Plan de secours : Hetzner
-
-Si Oracle reprend ou bloque la machine. Prix : environ 5 à 8 € par mois, **à vérifier**.
-
-- [ ] Créez un compte sur hetzner.com/cloud.
-- [ ] Nouveau serveur : CAX21 (arm64) ou CX32 (x86), lieu en Europe, Ubuntu 24.04.
-- [ ] Ajoutez un volume (Volumes) de la taille voulue, sans formatage automatique.
-- [ ] Ajoutez votre clé SSH.
-- [ ] Suivez la partie D. Les fichiers sont identiques (les images ont une version x86 et arm64).
-- [ ] Pour le disque, utilisez `/dev/disk/by-id/scsi-0HC_Volume_<numéro>`.
-- [ ] Puis restaurez vos données : `infra/cloud/scripts/restaurer.md`.
-
-## I. Problèmes fréquents
-
-- **« Out of host capacity »** : réessayez, ou changez de domaine de disponibilité.
-- **Le serveur ne répond plus via Tailscale** : connectez-vous à la console Oracle (Cloud Shell, ou console série).
-  Lancez `sudo tailscale status`, puis `sudo ufw status`. Si besoin : `sudo ufw allow in on tailscale0`.
-  Sur Ubuntu d'Oracle, d'anciennes règles `iptables` peuvent gêner : `sudo iptables -L INPUT -n --line-numbers` (**à vérifier**).
-- **`tailscale serve` échoue** : activez « HTTPS Certificates » dans la console Tailscale, onglet DNS. Relancez `03-demarrer.sh`.
-- **Le disque ne s'ouvre pas** : la phrase est sensible aux majuscules. Vérifiez le clavier (QWERTY ou AZERTY).
-- **Le disque est introuvable** : vérifiez qu'il est « Attached » dans Oracle, puis `lsblk`.
-- **Nextcloud dit « domaine non approuvé »** : `TS_HOST` du `.env` doit valoir le nom `.ts.net` exact. Relancez `03-demarrer.sh`.
-- **Sauvegarde en échec** : l'iMac est-il allumé et sur Tailscale ? Test : `curl http://imac-ecran:8000/`.
-- **Voir les journaux** : `sudo journalctl -u secondbrain-sauvegarde` et `docker compose logs <service>`.
-- **L'IA est lente** : normal sur processeur. Gardez un petit modèle (`OLLAMA_MODEL` dans `.env`).
+**Dépannage avancé**
+- Réseau : `sudo tailscale status`, `sudo iptables -L INPUT -n --line-numbers`.
+- Journaux : `sudo journalctl -u secondbrain-coffre`, `/var/log/secondbrain-setup.log`, `docker compose logs <service>`.
+- Plan B hébergeur (Hetzner CAX21 arm64, environ 5 à 8 euros par mois, non vérifié) : mêmes scripts, puis `restaurer.md`.
+- Limites gratuites Oracle (4 OCPU, 24 Go, 200 Go de disque) et règle de récupération des machines inactives : non vérifiées, relire les conditions d'Oracle. Le mode « Pay As You Go » sans dépasser les limites réduit ce risque.

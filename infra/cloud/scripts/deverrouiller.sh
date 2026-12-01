@@ -12,6 +12,8 @@ need_root "$@"
 . "$VOLUME_CONF"
 : "${LUKS_UUID:?LUKS_UUID manquant dans $VOLUME_CONF}"
 DEVICE="/dev/disk/by-uuid/$LUKS_UUID"
+# Installation sans terminal : le coffre est un fichier (LUKS_FILE) et non un disque.
+[ -z "${LUKS_FILE:-}" ] || DEVICE="$LUKS_FILE"
 [ -e "$DEVICE" ] || die "Disque chiffré introuvable ($LUKS_UUID). Le volume est-il attaché dans Oracle ?"
 
 if [ -e "/dev/mapper/$MAPPER_NAME" ]; then

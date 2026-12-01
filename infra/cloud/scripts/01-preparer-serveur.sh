@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Étape 1 : prépare le serveur Ubuntu 24.04 (arm64 ou x86).
 # Mises à jour automatiques, Docker (dépôt officiel), Tailscale (dépôt officiel),
-# pare-feu ufw (tout est fermé sauf Tailscale), restic.
+# restic. Le pare-feu d'Oracle (iptables) n'est pas modifié : voir 00-bootstrap.sh.
 # Idempotent : on peut le relancer.
 # Usage : sudo ./01-preparer-serveur.sh [--fermer-ssh]
 #   --fermer-ssh : retire la règle SSH (port 22) ouverte sur Internet.
@@ -26,7 +26,7 @@ log "Système : Ubuntu ${VERSION_ID:-?} ($CODENAME, $ARCH)"
 log "Mises à jour du système"
 apt-get update -y
 apt-get upgrade -y
-apt-get install -y ca-certificates curl gnupg ufw cryptsetup openssl restic \
+apt-get install -y ca-certificates curl gnupg cryptsetup openssl restic \
   unattended-upgrades apt-listchanges jq e2fsprogs
 
 log "Mises à jour de sécurité automatiques"
@@ -84,17 +84,9 @@ else
   tailscale up --ssh --hostname="${TS_NAME:-serveur}"
 fi
 
-log "Pare-feu (ufw) : tout est refusé en entrée, sauf Tailscale"
-ufw default deny incoming
-ufw default allow outgoing
-ufw allow in on tailscale0
 if [ "$FERMER_SSH" -eq 1 ]; then
-  ufw delete allow 22/tcp >/dev/null 2>&1 || true
-  log "  SSH (port 22) fermé sur Internet. Utilisez : ssh ubuntu@<nom-tailscale>"
-else
-  ufw allow 22/tcp comment 'SSH temporaire - a fermer apres test Tailscale'
-  log "  SSH (22) encore ouvert. Quand Tailscale SSH marche : sudo $0 --fermer-ssh"
+  log "  Pour fermer SSH (22) sur Internet : Oracle → Réseau → Security List → retirer la règle 22."
+  log "  (On ne touche pas aux règles iptables d'Oracle sur la machine.)"
 fi
-ufw --force enable
 
 log "Terminé. Étape suivante : sudo ./02-volume-chiffre.sh /dev/disque"

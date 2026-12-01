@@ -4,6 +4,8 @@
 # Idempotent : on peut le relancer (le .env existant n'est jamais écrasé).
 # Prérequis : étapes 1 et 2 faites, disque déverrouillé, Tailscale connecté.
 # Usage : sudo ./03-demarrer.sh
+# Variables facultatives (service web unlock.py) : SB_USERS_OVERRIDE, SB_FAMILY_OVERRIDE (à la création du .env),
+#   SB_OLLAMA_BACKGROUND=1 (modèle IA téléchargé en arrière-plan).
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -36,6 +38,17 @@ else
   install -m 600 "$tmp" "$REAL_ENV_FILE"
   rm -f "$tmp"
   log ".env créé avec des secrets aléatoires : $REAL_ENV_FILE (droits 600)."
+  # Mode sans terminal (unlock.py) : utilisateurs du Hub fournis par l'environnement, jamais en argument.
+  if [ -n "${SB_USERS_OVERRIDE:-}" ]; then
+    tmp="$(mktemp)"
+    awk 'BEGIN{u=ENVIRON["SB_USERS_OVERRIDE"];f=ENVIRON["SB_FAMILY_OVERRIDE"]}
+         /^SB_USERS=/{print "SB_USERS=" u; next}
+         /^SB_FAMILY=/{print "SB_FAMILY=" f; next}
+         {print}' "$REAL_ENV_FILE" >"$tmp"
+    install -m 600 "$tmp" "$REAL_ENV_FILE"
+    rm -f "$tmp"
+    log "SB_USERS et SB_FAMILY réglés depuis l'installation web."
+  fi
 fi
 chmod 600 "$REAL_ENV_FILE"
 # Met à jour TS_HOST s'il a changé
@@ -89,8 +102,14 @@ model="${OLLAMA_MODEL:-qwen2.5:3b}"
 if dc exec -T ollama ollama list | awk 'NR>1{print $1}' | grep -qx "$model"; then
   log "Modèle IA $model : déjà présent."
 else
-  log "Téléchargement du modèle IA $model"
-  dc exec -T ollama ollama pull "$model"
+  if [ "${SB_OLLAMA_BACKGROUND:-0}" = "1" ]; then
+    log "Téléchargement du modèle IA $model en arrière-plan (journal : /var/log/secondbrain-ollama.log)"
+    nohup docker compose --project-directory "$CLOUD_DIR" -f "$CLOUD_DIR/docker-compose.yml" \
+      exec -T ollama ollama pull "$model" >>/var/log/secondbrain-ollama.log 2>&1 &
+  else
+    log "Téléchargement du modèle IA $model"
+    dc exec -T ollama ollama pull "$model"
+  fi
 fi
 
 # --- HTTPS Tailscale (certificats *.ts.net valides) ---

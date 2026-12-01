@@ -38,6 +38,8 @@ installer() {
     [[ "$rest_pw" =~ ^[A-Za-z0-9]+$ ]] || die "Mot de passe vide ou avec des caractères spéciaux (lettres et chiffres seulement)."
     local restic_pw
     restic_pw="$(gen_secret)$(gen_secret)"
+    # Installation sans terminal : le mot de passe a déjà été montré sur la fiche de secours.
+    [ ! -s "$CONFIG_DIR/restic.pass" ] || restic_pw="$(head -n1 "$CONFIG_DIR/restic.pass")"
     cat <<MSG
 
 ======================================================================
