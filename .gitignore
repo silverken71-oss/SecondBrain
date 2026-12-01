@@ -1,0 +1,16 @@
+# Secrets
+.env
+*.env
+!*.env.example
+infra/secrets/
+# Data
+data/
+*.db
+*.sqlite
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Graphify cache
+graphify-out/cache/

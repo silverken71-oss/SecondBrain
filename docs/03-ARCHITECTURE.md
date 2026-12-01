@@ -1,0 +1,124 @@
+# Architecture — SecondBrain
+
+Principe : **assembler, pas reconstruire**. On réutilise des logiciels libres solides.
+On écrit seulement la « colle » : le **Hub** (tableau de bord + consignes + IA hybride) et des **skills Claude**.
+
+## 1. Vue d'ensemble
+
+```
+ Téléphones (Android + iPhone) / PC
+   │  PWA Hub (hors ligne)   Appli Nextcloud   Tasks.org / Rappels iOS (CalDAV)
+   ▼
+ Tailscale (VPN gratuit, aucun port ouvert sur la box)
+   ▼
+ ┌──────────────────── PC maison (docker compose) ─────────────────────┐
+ │ Caddy (HTTPS interne)                                               │
+ │ ├─ Nextcloud  : fichiers, agenda, tâches, contacts (CalDAV/CardDAV) │
+ │ ├─ Paperless-ngx (+Tika, Gotenberg) : OCR, classement, mails→PDF    │
+ │ ├─ Hub (FastAPI + PWA) : écran « Aujourd'hui », consignes, IA       │
+ │ ├─ ntfy : notifications push (résumé du matin, échéances)           │
+ │ └─ Ollama (option, profil "ia") : IA locale pour données sensibles  │
+ │ Sauvegarde : restic chiffré → disque externe                        │
+ └─────────────────────────────────────────────────────────────────────┘
+   ▲ IMAP/SMTP : univ-reims (Zimbra), Gmail, Hotmail (OAuth2)
+   ▲ ICS : agenda pro MadeForMed (si lien disponible)
+   ▲ Claude Code / Claude Desktop + MCP (abonnement existant) : skills
+```
+
+## 2. Qui fait quoi
+
+| Besoin | Outil | Pourquoi |
+|---|---|---|
+| Fichiers, partage famille, hors ligne | Nextcloud | Applis iOS/Android, partage par groupe |
+| Agenda + tâches + courses + rappels | Nextcloud Calendar/Tasks (CalDAV) | Synchro native sur les 2 téléphones |
+| Documents admin (OCR, tags, échéances) | Paperless-ngx | Classement auto, recherche plein texte |
+| Écran unique, voix, IA, maison, voyages | **Hub** (à créer) | Aucun outil existant ne réunit tout |
+| Notifications | ntfy | Gratuit, auto-hébergé, iOS + Android |
+| IA sensible | Ollama (local) | Rien ne sort de la maison |
+| IA non sensible, gros travaux | Claude (Code/Desktop + skills) | Qualité, inclus dans l'abonnement |
+
+## 3. Le Hub
+
+- Code : `hub/app` (Python 3.12+, FastAPI, SQLite, httpx). Front : `hub/web` (HTML/CSS/JS sans build, PWA).
+- Mode **démo** (`SB_DEMO=1`) : faux connecteurs en mémoire. Permet de tester sans aucun compte.
+- Données propres au Hub (SQLite `SB_DATA_DIR/hub.db`) : équipements maison, entretiens, voyages, échéances, journal des consignes.
+- Données externes : lues/écrites via connecteurs (CalDAV, Paperless, IMAP). Le Hub ne copie pas les mails.
+
+### 3.1 Connecteurs (interfaces Python, `hub/app/connectors/`)
+
+| Interface | Implémentation réelle | Démo |
+|---|---|---|
+| `TaskStore` : list_lists, list_tasks(list), add_task, complete_task | CalDAV (lib `caldav`) Nextcloud ; listes « Tâches », « Courses », « Rappels » | mémoire |
+| `CalendarStore` : list_events(start,end) | CalDAV + ICS externes (`SB_ICS_URLS`) | mémoire |
+| `DocumentStore` : search(q), recent(n), expiring(days) | Paperless REST API (token) | mémoire |
+| `MailBox` (une par compte) : list_actionable(n), get(id), save_draft(id, body) | IMAP (`imaplib`, SSL) ; Hotmail : XOAUTH2 | mémoire |
+| `Notifier` : send(title, body, priority) | ntfy HTTP | journal |
+| `LLM` : complete(prompt, system) → str | Ollama HTTP / Anthropic API | règles fixes |
+
+### 3.2 Routeur IA hybride (`hub/app/ai/router.py`)
+
+1. `classify_sensitivity(text, tags)` → `SENSIBLE` ou `NORMAL`.
+   SENSIBLE si : tag Paperless `sensible`, ou motifs (IBAN, n° sécu `[12]\d{12,14}`, passeport, carte d'identité, santé/médical/ordonnance, impôts/avis d'imposition, banque/relevé, mot de passe, enfant mineur).
+2. SENSIBLE → `ollama` si `SB_OLLAMA_URL` défini, sinon **aucune IA** (réponse par modèle de texte fixe).
+3. NORMAL → `claude` si `ANTHROPIC_API_KEY` défini, sinon `ollama`, sinon aucune IA.
+4. Chaque appel est journalisé (fournisseur, niveau), **jamais** le contenu.
+
+### 3.3 Consignes texte/voix (`hub/app/commands/parser.py`)
+
+Analyse par règles (gratuite, hors ligne). IA seulement si aucune règle ne trouve.
+
+| Exemple | Intention | Action |
+|---|---|---|
+| « Ajoute du lait et des œufs aux courses » | `courses.ajouter` | 2 articles dans la liste Courses |
+| « Rappelle-moi de payer la taxe foncière le 15 octobre » | `rappel.creer` | tâche datée dans « Rappels » + alarme |
+| « Rappelle-moi demain à 9h d'appeler le garage » | `rappel.creer` | idem (dates relatives : aujourd'hui, demain, après-demain, lundi…, dans N jours/semaines) |
+| « Tâche : nettoyer la gouttière » / « Il faut … » | `tache.creer` | tâche dans « Tâches » |
+| « Note : code portail 1234 » | `note.creer` | note (SQLite), marquée sensible si motif |
+| autre | `inconnu` | proposer, ne rien faire |
+
+Une consigne renvoie d'abord un **aperçu** (`dry_run`), puis l'utilisateur confirme. Exception : `courses.ajouter` s'exécute directement.
+
+### 3.4 API REST (préfixe `/api`, JSON, auth par jeton)
+
+Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:role:jeton,…`), rôles `admin`, `adulte`, `enfant` (enfant : lecture seule + courses + ses tâches). `/api/health` est public.
+
+| Méthode | Chemin | Rôle min | Réponse |
+|---|---|---|---|
+| GET | `/api/health` | — | `{status, demo, version}` |
+| GET | `/api/me` | enfant | `{name, role}` |
+| GET | `/api/today` | enfant | `{date, events[], tasks_due[], reminders[], shopping_count, mails_actionable, expiring_docs[], maintenance_due[]}` |
+| GET | `/api/tasks?list=Tâches` | enfant | `[{id, title, due, done, list}]` |
+| POST | `/api/tasks` `{title, due?, list?}` | enfant | tâche |
+| POST | `/api/tasks/{id}/done` | enfant | tâche |
+| GET | `/api/shopping` | enfant | `[{id, title, done, links[]}]` (liens de recherche marchands) |
+| POST | `/api/shopping` `{items:[str]}` | enfant | liste |
+| GET | `/api/calendar?days=7` | enfant | `[{id, title, start, end, calendar, location}]` |
+| GET | `/api/mails` | adulte | `[{id, account, from, subject, date, snippet, needs_reply}]` |
+| POST | `/api/mails/{account}/{id}/draft` `{instructions?}` | adulte | `{draft, provider, saved:true}` — brouillon enregistré dans IMAP, **jamais envoyé** |
+| GET | `/api/documents?q=` | adulte | `[{id, title, tags[], created, url, sensitive}]` |
+| GET | `/api/documents/expiring?days=60` | adulte | idem + `expires` |
+| GET/POST | `/api/house/items` | adulte (GET: enfant) | équipements `{id, name, room, brand, purchase_date, warranty_end, notes}` |
+| GET/POST | `/api/house/maintenance` | adulte | `{id, item_id?, title, every_days, last_done, next_due}` |
+| POST | `/api/house/maintenance/{id}/done` | adulte | recalcule `next_due` |
+| GET/POST | `/api/trips` | adulte | `{id, title, start, end, destination, bookings[], checklist[]}` |
+| POST | `/api/trips/{id}/checklist` | adulte | génère la check-list type (papiers, santé, maison, valise) |
+| POST | `/api/commands` `{text, dry_run=true}` | enfant | `{intent, params, preview, executed, result?}` |
+| GET | `/api/sync` | enfant | instantané complet pour le cache hors ligne de la PWA |
+
+Une erreur de connecteur ne casse pas `/api/today` : le bloc concerné est vide et `warnings[]` explique.
+
+### 3.5 Tâches planifiées (dans le Hub, APScheduler ou boucle asyncio)
+
+- 07:00 : résumé du jour → ntfy.
+- Chaque jour : échéances documents (60/30/7 jours), entretiens maison dus → ntfy + tâche « Rappels ».
+
+## 4. Sécurité
+
+Voir `docs/06-SECURITE.md`. Résumé : VPN Tailscale, aucun port ouvert, secrets dans `.env`, brouillons jamais envoyés, IA externe interdite sur données sensibles, sauvegarde chiffrée 3-2-1, comptes séparés.
+
+## 5. Étapes de livraison
+
+1. **MVP** (ce dépôt) : infra compose + Hub (démo + connecteurs) + skills + guides.
+2. Connexion réelle des comptes (action humaine : mots de passe d'application, OAuth Hotmail, lien ICS MadeForMed).
+3. Option voix mains libres : Home Assistant Assist (Whisper/Piper local).
+4. Comptes enfants.
