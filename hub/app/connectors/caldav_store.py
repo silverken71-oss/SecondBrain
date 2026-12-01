@@ -1,4 +1,4 @@
-"""Nextcloud CalDAV connectors: tasks (VTODO) and calendar events (VEVENT)."""
+"""CalDAV connectors (Nextcloud or Radicale): tasks (VTODO) and calendar events (VEVENT)."""
 from __future__ import annotations
 
 import logging
@@ -15,11 +15,18 @@ log = logging.getLogger("secondbrain.caldav")
 REMINDER_HOUR = 9  # alarm time for date-only reminders
 
 
-def make_client(base_url: str, user: str, password: str):
-    """Build a caldav client for a Nextcloud server (lazy import keeps tests offline)."""
+def caldav_url(nextcloud_url: str = "", caldav_url: str = "") -> str:
+    """Full CalDAV URL: SB_CALDAV_URL as-is (Radicale…), else Nextcloud's /remote.php/dav."""
+    if caldav_url:
+        return caldav_url
+    return nextcloud_url.rstrip("/") + "/remote.php/dav" if nextcloud_url else ""
+
+
+def make_client(url: str, user: str, password: str):
+    """Build a caldav client (lazy import keeps tests offline). `url` is the full CalDAV URL."""
     import caldav
 
-    return caldav.DAVClient(url=base_url.rstrip("/") + "/remote.php/dav", username=user, password=password)
+    return caldav.DAVClient(url=url, username=user, password=password)
 
 
 def _py(value):
@@ -81,12 +88,12 @@ class CalDavTaskStore:
             return {c.name: c for c in self._client.principal().calendars()}
         except Exception as exc:  # network/auth errors from caldav are varied
             log.warning("CalDAV indisponible: %s", type(exc).__name__)
-            raise ConnectorError("Nextcloud (tâches) est injoignable.") from exc
+            raise ConnectorError("Le serveur de tâches est injoignable.") from exc
 
     def _cal(self, list_name: str):
         cals = self._calendars()
         if list_name not in cals:
-            raise ConnectorError(f"La liste « {list_name} » est introuvable dans Nextcloud.")
+            raise ConnectorError(f"La liste « {list_name} » est introuvable sur le serveur CalDAV.")
         return cals[list_name]
 
     def list_lists(self) -> list[str]:
@@ -97,7 +104,7 @@ class CalDavTaskStore:
         try:
             todos = cal.todos(include_completed=True)
         except Exception as exc:
-            raise ConnectorError("Nextcloud (tâches) est injoignable.") from exc
+            raise ConnectorError("Le serveur de tâches est injoignable.") from exc
         return [_todo_to_dict(t, list_name) for t in todos]
 
     def add_task(self, title, due=None, list_name="Tâches", reminder=False) -> dict:
@@ -106,7 +113,7 @@ class CalDavTaskStore:
         try:
             cal.save_todo(ical=build_vtodo(title, due, reminder, uid))
         except Exception as exc:
-            raise ConnectorError("Impossible d'enregistrer la tâche dans Nextcloud.") from exc
+            raise ConnectorError("Impossible d'enregistrer la tâche sur le serveur CalDAV.") from exc
         return {"id": uid, "title": title, "due": due, "done": False, "list": list_name}
 
     def complete_task(self, task_id: str) -> dict:
@@ -123,7 +130,7 @@ class CalDavTaskStore:
 
 
 class CalDavCalendarStore:
-    """Events from every Nextcloud calendar that is not one of the task lists."""
+    """Events from every CalDAV calendar that is not one of the task lists."""
 
     def __init__(self, client):
         self._client = client
@@ -135,7 +142,7 @@ class CalDavCalendarStore:
         try:
             cals = self._client.principal().calendars()
         except Exception as exc:
-            raise ConnectorError("Nextcloud (agenda) est injoignable.") from exc
+            raise ConnectorError("Le serveur d'agenda est injoignable.") from exc
         for cal in cals:
             if cal.name in CalDavTaskStore.LISTS:
                 continue

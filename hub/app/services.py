@@ -59,7 +59,7 @@ def build_today(ctx: AppContext, role: str) -> dict:
     now = ctx.clock()
     today = now.date()
     c = Collector()
-    adult = role != "enfant"
+    adult = role not in ("enfant", "ecran")
 
     events = c.safe("Agenda", lambda: ctx.calendar.list_events(today, today), [])
     for err in getattr(ctx.calendar, "last_errors", []):
@@ -85,11 +85,54 @@ def build_today(ctx: AppContext, role: str) -> dict:
             "maintenance_due": due, "warnings": c.warnings}
 
 
+def build_dashboard(ctx: AppContext, role: str) -> dict:
+    """Overview of everything to do, for the shared iMac screen (kiosk) and large screens.
+
+    Shared screen ("ecran"): no mail content, no document links — only counts, titles and dates.
+    Child: no mails, renewals or trips.
+    """
+    now = ctx.clock()
+    today = now.date()
+    week = today + timedelta(days=7)
+    c = Collector()
+    show_family_admin = role in ("ecran", "adulte", "admin")
+
+    events = c.safe("Agenda", lambda: ctx.calendar.list_events(today, week - timedelta(days=1)), [])
+    for err in getattr(ctx.calendar, "last_errors", []):
+        c.warnings.append(f"Agenda : {err}")
+    tasks = [t for t in c.safe("Tâches", lambda: ctx.tasks.list_tasks("Tâches"), []) if not t["done"]]
+    late = [t for t in tasks if _due_date(t) and _due_date(t) < today]
+    due_today = [t for t in tasks if _due_date(t) == today]
+    this_week = [t for t in tasks if _due_date(t) and today < _due_date(t) < week]
+    no_date = [t for t in tasks if not _due_date(t)]
+    rem = c.safe("Rappels", lambda: ctx.tasks.list_tasks("Rappels"), [])
+    reminders = sorted((t for t in rem if not t["done"] and _due_date(t) and _due_date(t) < week),
+                       key=lambda t: t.get("due") or "")
+    shop = [t["title"] for t in c.safe("Courses", lambda: ctx.tasks.list_tasks("Courses"), []) if not t["done"]]
+    house = c.safe("Maison", lambda: maintenance_due(ctx, 30), [])
+
+    mails = 0
+    renewals: list[dict] = []
+    trips: list[dict] = []
+    if show_family_admin:
+        for name, box in ctx.mailboxes.items():
+            got = c.safe(f"Messagerie « {name} »", lambda b=box: b.list_actionable(20), [])
+            mails += sum(1 for m in got if m["needs_reply"])
+        docs = c.safe("Documents", lambda: ctx.docs.expiring(60), [])
+        renewals = [{"title": d["title"], "expires": d.get("expires")} for d in docs]  # no url, no tags
+        trips = [{"title": t["title"], "start": t["start"], "end": t.get("end"), "destination": t.get("destination")}
+                 for t in ctx.db.list_trips() if (as_date(t.get("end") or t["start"]) or today) >= today][:3]
+    return {"date": today.isoformat(), "now": to_iso(now), "events": events,
+            "tasks": {"late": late, "today": due_today, "week": this_week, "no_date": no_date[:8]},
+            "reminders": reminders, "shopping": shop, "maintenance": house, "renewals": renewals,
+            "trips": trips, "mails_actionable": mails, "warnings": c.warnings}
+
+
 def build_sync(ctx: AppContext, role: str) -> dict:
     now = ctx.clock()
     today = now.date()
     c = Collector()
-    adult = role != "enfant"
+    adult = role not in ("enfant", "ecran")
     data = {
         "generated_at": to_iso(now),
         "today": build_today(ctx, role),
@@ -163,7 +206,7 @@ def run_command(ctx: AppContext, user, text: str, dry_run: bool) -> dict:
     intent = parsed.intent
     # Shopping runs directly (contract exception); everything else needs dry_run=False.
     execute = intent != "inconnu" and (intent == "courses.ajouter" or not dry_run)
-    if execute and user.role == "enfant" and intent not in CHILD_INTENTS:
+    if execute and user.is_child and intent not in CHILD_INTENTS:
         raise HTTPException(403, "Accès refusé : les comptes enfants peuvent seulement ajouter des "
                                  "courses et créer leurs propres tâches.")
     out = {"intent": intent, "params": parsed.params, "preview": parsed.preview, "executed": False}

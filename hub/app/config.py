@@ -9,7 +9,7 @@ from pathlib import Path
 
 log = logging.getLogger("secondbrain.config")
 
-ROLES = ("enfant", "adulte", "admin")
+ROLES = ("ecran", "enfant", "adulte", "admin")
 
 
 def _truthy(value: str | None) -> bool:
@@ -22,6 +22,7 @@ class Settings:
     data_dir: Path | None = None
     users: dict[str, tuple[str, str]] = field(default_factory=dict)  # token -> (name, role)
     nextcloud_url: str = ""
+    caldav_url: str = ""
     nextcloud_user: str = ""
     nextcloud_password: str = ""
     paperless_url: str = ""
@@ -83,6 +84,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         data_dir=Path(data_dir) if data_dir else None,
         users=users,
         nextcloud_url=e.get("SB_NEXTCLOUD_URL", ""),
+        caldav_url=e.get("SB_CALDAV_URL", ""),
         nextcloud_user=e.get("SB_NEXTCLOUD_USER", ""),
         nextcloud_password=e.get("SB_NEXTCLOUD_PASSWORD", ""),
         paperless_url=e.get("SB_PAPERLESS_URL", ""),

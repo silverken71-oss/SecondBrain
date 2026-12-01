@@ -115,6 +115,10 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     def me(user: Principal = Child):
         return {"name": user.name, "role": user.role}
 
+    @app.get("/api/dashboard")
+    def dashboard(user: Principal = Child):
+        return services.build_dashboard(ctx, user.role)
+
     @app.get("/api/today")
     def today(user: Principal = Child):
         return services.build_today(ctx, user.role)
@@ -138,7 +142,7 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
 
     @app.post("/api/tasks/{task_id}/done")
     def done_task(task_id: str, user: Principal = Child):
-        if user.is_child and ctx.db.task_owner(task_id) != user.name:
+        if user.role == "enfant" and ctx.db.task_owner(task_id) != user.name:  # shared screen may tick family tasks
             in_shopping = any(t["id"] == task_id for t in ctx.tasks.list_tasks("Courses"))
             if not in_shopping:
                 raise HTTPException(403, "Accès refusé : vous ne pouvez terminer que vos propres tâches.")

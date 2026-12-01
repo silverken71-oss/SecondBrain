@@ -10,7 +10,7 @@ from .ai.llm import AnthropicLLM, OllamaLLM
 from .ai.router import AIRouter
 from .config import Settings
 from .connectors.base import Unconfigured
-from .connectors.caldav_store import CalDavCalendarStore, CalDavTaskStore, make_client
+from .connectors.caldav_store import CalDavCalendarStore, CalDavTaskStore, caldav_url, make_client
 from .connectors.demo import (DemoCalendar, DemoDocuments, DemoNotifier, DemoTaskStore,
                               demo_mailboxes, seed_demo_db)
 from .connectors.ics import CompositeCalendar, IcsCalendarStore
@@ -54,9 +54,10 @@ def build_context(settings: Settings, clock: Callable[[], datetime] | None = Non
         return AppContext(settings, db, DemoTaskStore(today), DemoCalendar(today), DemoDocuments(today),
                           demo_mailboxes(today), DemoNotifier(), router, clock)
 
-    nc_ok = bool(settings.nextcloud_url and settings.nextcloud_user)
-    client = make_client(settings.nextcloud_url, settings.nextcloud_user, settings.nextcloud_password) if nc_ok else None
-    tasks = CalDavTaskStore(client) if client else Unconfigured("Nextcloud (tâches)")
+    dav_url = caldav_url(settings.nextcloud_url, settings.caldav_url)
+    client = make_client(dav_url, settings.nextcloud_user, settings.nextcloud_password) \
+        if dav_url and settings.nextcloud_user else None
+    tasks = CalDavTaskStore(client) if client else Unconfigured("Serveur de tâches (CalDAV)")
     stores = []
     if client:
         stores.append(CalDavCalendarStore(client))

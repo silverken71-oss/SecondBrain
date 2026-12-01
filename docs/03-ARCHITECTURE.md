@@ -30,7 +30,7 @@ On écrit seulement la « colle » : le **Hub** (tableau de bord + consignes + I
 | Besoin | Outil | Pourquoi |
 |---|---|---|
 | Fichiers, partage famille, hors ligne | Nextcloud | Applis iOS/Android, partage par groupe |
-| Agenda + tâches + courses + rappels | Nextcloud Calendar/Tasks (CalDAV) | Synchro native sur les 2 téléphones |
+| Agenda + tâches + courses + rappels | Nextcloud Calendar/Tasks (CalDAV) — ou **Radicale** sur l'iMac léger (`SB_CALDAV_URL`) | Synchro native sur les 2 téléphones |
 | Documents admin (OCR, tags, échéances) | Paperless-ngx | Classement auto, recherche plein texte |
 | Écran unique, voix, IA, maison, voyages | **Hub** (à créer) | Aucun outil existant ne réunit tout |
 | Notifications | ntfy | Gratuit, auto-hébergé, iOS + Android |
@@ -80,13 +80,14 @@ Une consigne renvoie d'abord un **aperçu** (`dry_run`), puis l'utilisateur conf
 
 ### 3.4 API REST (préfixe `/api`, JSON, auth par jeton)
 
-Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:role:jeton,…`), rôles `admin`, `adulte`, `enfant` (enfant : lecture seule + courses + ses tâches). `/api/health` est public.
+Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:role:jeton,…`), rôles `admin`, `adulte`, `enfant` (enfant : lecture seule + courses + ses tâches), `ecran` (écran partagé de l'iMac : comme enfant, peut cocher les tâches familiales, voit le nombre de mails et les titres des papiers à renouveler, jamais leur contenu). `/api/health` est public.
 
 | Méthode | Chemin | Rôle min | Réponse |
 |---|---|---|---|
 | GET | `/api/health` | — | `{status, demo, version}` |
 | GET | `/api/me` | enfant | `{name, role}` |
 | GET | `/api/today` | enfant | `{date, events[], tasks_due[], reminders[], shopping_count, mails_actionable, expiring_docs[], maintenance_due[]}` |
+| GET | `/api/dashboard` | ecran | vue d'ensemble : `{events (7 j), tasks{late,today,week,no_date}, reminders, shopping[str], maintenance, renewals[{title,expires}], trips, mails_actionable}` — écran partagé : titres et dates seulement |
 | GET | `/api/tasks?list=Tâches` | enfant | `[{id, title, due, done, list}]` |
 | POST | `/api/tasks` `{title, due?, list?}` | enfant | tâche |
 | POST | `/api/tasks/{id}/done` | enfant | tâche |

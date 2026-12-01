@@ -1,17 +1,50 @@
 import * as api from './api.js';
 import { SCREENS, TITLES } from './screens.js';
 import { h, toast, sheet, timeFr } from './ui.js';
+import { dashboard } from './dashboard.js';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
-const ROUTES = { aujourdhui: 'today', courses: 'courses', taches: 'taches', documents: 'documents', plus: 'plus', agenda: 'agenda', mails: 'mails', maison: 'maison', voyages: 'voyages', reglages: 'reglages' };
-const PLUS = [['agenda', 'Agenda', '📅', false], ['mails', 'Mails', '✉️', true], ['maison', 'Maison', '🏠', true], ['voyages', 'Voyages', '✈️', true], ['reglages', 'Réglages', '⚙️', false]];
+const ROUTES = { aujourdhui: 'today', courses: 'courses', taches: 'taches', documents: 'documents', plus: 'plus', tableau: 'tableau', agenda: 'agenda', mails: 'mails', maison: 'maison', voyages: 'voyages', reglages: 'reglages' };
+const PLUS = [['tableau', 'Tableau de bord', '🗂️', false], ['agenda', 'Agenda', '📅', false], ['mails', 'Mails', '✉️', true], ['maison', 'Maison', '🏠', true], ['voyages', 'Voyages', '✈️', true], ['reglages', 'Réglages', '⚙️', false]];
 const NAV = [['aujourdhui', 'Aujourd’hui', '☀️', false], ['courses', 'Courses', '🛒', false], ['taches', 'Tâches', '✅', false], ['documents', 'Documents', '📄', true], ['plus', 'Plus', '⋯', false]];
-const isChild = () => api.state.me?.role === 'enfant';
+const isChild = () => ['enfant', 'ecran'].includes(api.state.me?.role);
+
+// Mode kiosque (écran de l'iMac) : #/aujourdhui?kiosk=1&token=… — le jeton est stocké puis retiré de l'adresse.
+(() => {
+  const [path, qs] = location.hash.split('?');
+  const p = new URLSearchParams(qs || '');
+  if (!p.has('token') && !p.has('kiosk')) return;
+  if (p.get('token')) api.setToken(p.get('token'));
+  const kioskOn = p.get('kiosk') === '1';
+  if (kioskOn) localStorage.setItem('sb_kiosk', '1');
+  if (p.get('kiosk') === '0') localStorage.removeItem('sb_kiosk');
+  p.delete('token'); p.delete('kiosk');
+  const dest = kioskOn ? '#/tableau' : (path || '#/aujourdhui'); // l'écran de l'iMac ouvre le tableau de bord
+  history.replaceState(null, '', location.pathname + dest + (p.toString() ? '?' + p : ''));
+})();
+const KIOSK = localStorage.getItem('sb_kiosk') === '1';
+if (KIOSK) NAV[0] = ['tableau', 'Tableau', '🗂️', false];
+const HOME = KIOSK ? 'tableau' : 'aujourdhui';
+if (KIOSK) {
+  document.body.classList.add('kiosk');
+  const clock = h('span', { class: 'clock', 'aria-hidden': 'true' });
+  document.querySelector('header.top').append(clock);
+  const tick = () => { clock.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  tick(); setInterval(tick, 15000);
+  // Rafraîchit l'écran toutes les 5 minutes, et revient à « Aujourd'hui » après 3 minutes sans activité.
+  let idle = 0;
+  ['pointerdown', 'keydown', 'mousemove'].forEach((ev) => addEventListener(ev, () => { idle = 0; }, { passive: true }));
+  setInterval(() => {
+    idle += 1;
+    if (idle >= 3 && !location.hash.startsWith('#/tableau')) location.hash = '#/tableau';
+  }, 60000);
+  setInterval(() => { if (location.hash.startsWith('#/tableau') || !location.hash) route(); }, 300000);
+}
 let seq = 0;
 
 function renderNav(cur) {
-  const sub = PLUS.some((p) => p[0] === cur);
+  const sub = !NAV.some((n) => n[0] === cur) && PLUS.some((p) => p[0] === cur);
   $('nav').replaceChildren(...NAV.filter((n) => !(n[3] && isChild())).map(([k, l, i]) =>
     h('a', { href: '#/' + k, 'aria-current': (k === cur || (k === 'plus' && sub)) ? 'page' : null }, h('span', { 'aria-hidden': 'true', class: 'ico' }, i), l)));
 }
@@ -28,24 +61,25 @@ function welcome() {
 
 async function route() {
   const my = ++seq;
-  const key = location.hash.replace(/^#\//, '').split('?')[0] || 'aujourdhui';
+  const key = location.hash.replace(/^#\//, '').split('?')[0] || HOME;
   const name = ROUTES[key] || 'today';
-  const cur = ROUTES[key] ? key : 'aujourdhui';
+  const cur = ROUTES[key] ? key : HOME;
   if (!api.getToken()) return welcome();
   document.body.classList.remove('bare');
   if (!api.state.me) { try { api.state.me = await api.get('/me'); } catch (e) { if (e instanceof api.AuthError) return authFail(); api.state.me = { name: '', role: 'adulte' }; } }
   const adultOnly = ['mails', 'documents', 'maison', 'voyages'];
   const eff = isChild() && adultOnly.includes(name) ? 'today' : name;
   renderNav(cur); $('title').textContent = TITLES[eff] || 'SecondBrain';
+  if (KIOSK && eff === 'tableau') $('title').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase());
   document.title = 'SecondBrain · ' + $('title').textContent;
-  const el = h('div', { class: 'screen' });
+  const el = h('div', { class: 'screen', 'data-screen': eff });
   const rerender = () => route();
   try {
     if (eff === 'plus') {
       el.append(h('ul', { class: 'list grid' }, PLUS.filter((p) => !(p[3] && isChild())).map(([k, l, i]) => h('li', null, h('a', { class: 'tile', href: '#/' + k }, h('span', { 'aria-hidden': 'true' }, i), l)))));
     } else {
-      if (PLUS.some((p) => p[0] === eff)) el.append(h('a', { class: 'back', href: '#/plus' }, '← Plus'));
-      await SCREENS[eff](el, rerender);
+      if (PLUS.some((p) => p[0] === eff) && !NAV.some((n) => ROUTES[n[0]] === eff)) el.append(h('a', { class: 'back', href: '#/plus' }, '← Plus'));
+      await (eff === 'tableau' ? dashboard : SCREENS[eff])(el, rerender);
     }
   } catch (e) {
     if (e instanceof api.AuthError) return authFail();
@@ -91,7 +125,7 @@ $('cmd').addEventListener('submit', async (e) => {
   } catch (err) { if (err instanceof api.AuthError) return authFail(); toast('Échec de la consigne. Réessayez.'); }
 });
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SR) {
+if (SR && !KIOSK) {
   const mic = $('mic'); mic.hidden = false;
   mic.addEventListener('click', () => {
     const r = new SR(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
@@ -101,7 +135,7 @@ if (SR) {
     r.onerror = () => { end(); toast('Micro indisponible. Utilisez la dictée du clavier.'); };
     r.onend = end; try { r.start(); } catch { end(); }
   });
-} else $('mic-hint').hidden = false;
+} else if (!KIOSK) $('mic-hint').hidden = false;
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 api.replay().then(status);

@@ -265,3 +265,39 @@ def test_shopping_done_route(client, enfant):
     r = client.post(f"/api/shopping/{item['id']}/done", headers=enfant)
     assert r.status_code == 200
     assert client.post("/api/shopping/inconnu/done", headers=enfant).status_code == 404
+
+
+def test_ecran_role_is_limited(app, client):
+    app.state.ctx.settings.users["tok-ecran"] = ("Écran cuisine", "ecran")
+    h = {"Authorization": "Bearer tok-ecran"}
+    today = client.get("/api/today", headers=h).json()
+    assert today["mails_actionable"] == 0 and today["expiring_docs"] == []
+    assert client.get("/api/mails", headers=h).status_code == 403
+    assert client.get("/api/documents", headers=h).status_code == 403
+    r = client.post("/api/commands", headers=h, json={"text": "Note : code portail 1234", "dry_run": False})
+    assert r.status_code == 403
+
+
+def test_caldav_url_selection():
+    from app.connectors.caldav_store import caldav_url
+    assert caldav_url("https://cloud.x/", "") == "https://cloud.x/remote.php/dav"
+    assert caldav_url("https://cloud.x", "http://radicale:5232/") == "http://radicale:5232/"
+    assert caldav_url("", "") == ""
+
+
+def test_dashboard_overview(app, client, admin):
+    d = client.get("/api/dashboard", headers=admin).json()
+    for k in ("events", "tasks", "reminders", "shopping", "maintenance", "renewals", "trips", "mails_actionable"):
+        assert k in d
+    assert set(d["tasks"]) == {"late", "today", "week", "no_date"}
+    assert d["shopping"] and isinstance(d["shopping"][0], str)
+
+
+def test_dashboard_shared_screen_hides_details(app, client):
+    app.state.ctx.settings.users["tok-ecran"] = ("Écran", "ecran")
+    d = client.get("/api/dashboard", headers={"Authorization": "Bearer tok-ecran"}).json()
+    assert all(set(r) == {"title", "expires"} for r in d["renewals"])  # no link to the document
+    assert isinstance(d["mails_actionable"], int)
+    app.state.ctx.settings.users["tok-enfant2"] = ("Léo", "enfant")
+    k = client.get("/api/dashboard", headers={"Authorization": "Bearer tok-enfant2"}).json()
+    assert k["renewals"] == [] and k["trips"] == [] and k["mails_actionable"] == 0

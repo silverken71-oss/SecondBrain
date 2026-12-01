@@ -6,7 +6,9 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
 
-RANK = {"enfant": 0, "adulte": 1, "admin": 2}
+# "ecran" = shared kiosk screen (iMac): same rights as a child, no mails/documents.
+RANK = {"ecran": 0, "enfant": 0, "adulte": 1, "admin": 2}
+LIMITED_ROLES = ("enfant", "ecran")
 
 
 @dataclass(frozen=True)
@@ -16,7 +18,7 @@ class Principal:
 
     @property
     def is_child(self) -> bool:
-        return self.role == "enfant"
+        return self.role in LIMITED_ROLES
 
 
 def authenticate(request: Request) -> Principal:

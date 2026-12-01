@@ -15,7 +15,7 @@ export const SCREENS = {
       card('tasks', 'Tâches dues', (t.tasks_due || []).length, list(t.tasks_due, (x) => li(h('span', { class: 'grow' }, x.title), h('span', { class: 'due' + (isLate(x.due) ? ' late' : '') }, dateFr(x.due))), 'Aucune tâche due.')),
       card('today', 'Rappels', (t.reminders || []).length, list(t.reminders, (x) => li(h('span', { class: 'grow' }, x.title || x), h('span', { class: 'due' }, dateTimeFr(x.due))), 'Aucun rappel.')),
       h('a', { class: 'card link', 'data-d': 'shopping', href: '#/courses' }, h('h2', null, 'Courses', h('span', { class: 'count' }, String(t.shopping_count ?? 0))), h('p', { class: 'muted' }, 'articles à acheter')));
-    if (api.state.me?.role !== 'enfant') {
+    if (!['enfant', 'ecran'].includes(api.state.me?.role)) {
       el.append(
         h('a', { class: 'card link', 'data-d': 'mail', href: '#/mails' }, h('h2', null, 'Mails à traiter', h('span', { class: 'count' }, String(t.mails_actionable ?? 0))), h('p', { class: 'muted' }, 'réponses à préparer')),
         card('docs', 'Documents qui expirent', (t.expiring_docs || []).length, list(t.expiring_docs, (d) => li(h('span', { class: 'grow' }, d.title), h('span', { class: 'due' }, dateFr(d.expires))), 'Rien à renouveler.')),
@@ -145,4 +145,4 @@ export const SCREENS = {
   },
 };
 
-export const TITLES = { today: 'Aujourd’hui', courses: 'Courses', taches: 'Tâches', agenda: 'Agenda', mails: 'Mails', documents: 'Documents', maison: 'Maison', voyages: 'Voyages', reglages: 'Réglages', plus: 'Plus' };
+export const TITLES = { today: 'Aujourd’hui', courses: 'Courses', taches: 'Tâches', agenda: 'Agenda', mails: 'Mails', documents: 'Documents', maison: 'Maison', voyages: 'Voyages', reglages: 'Réglages', plus: 'Plus', tableau: 'Tableau de bord' };
