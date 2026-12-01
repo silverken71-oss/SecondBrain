@@ -148,7 +148,7 @@ services:
 
   paperless:
     <<: *defaults
-    image: ghcr.io/paperless-ngx/paperless-ngx:2
+    image: ghcr.io/paperless-ngx/paperless-ngx:2.20
     depends_on:
       pl-db: { condition: service_healthy }
       pl-redis: { condition: service_healthy }
