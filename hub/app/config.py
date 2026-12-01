@@ -18,6 +18,13 @@ def _truthy(value: str | None) -> bool:
     return (value or "").strip().lower() in {"1", "true", "yes", "oui", "on"}
 
 
+def _num(raw, default, cast):
+    try:
+        return cast(raw) if raw not in (None, "") else default
+    except ValueError:
+        return default
+
+
 @dataclass
 class Settings:
     demo: bool = False
@@ -41,6 +48,10 @@ class Settings:
     claude_model: str = "claude-sonnet-5-5"
     scheduler: bool = True
     web_dir: Path | None = None
+    mail_poll_min: int = 30  # SB_MAIL_POLL_MIN
+    childcare_default_times: str = "08:00,18:00"  # SB_CHILDCARE_DEFAULT_TIMES: dépose,récupération
+    mail_min_per_sorted: float = 0.5  # SB_MAIL_MIN_SORTED : minutes gagnées par mail trié
+    mail_min_per_sent: float = 3.0  # SB_MAIL_MIN_SENT : minutes gagnées par brouillon envoyé
     family: str = ""  # SB_FAMILY: "Nom" or "Nom:#RRGGBB", comma separated
 
     @property
@@ -110,4 +121,8 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         scheduler=e.get("SB_SCHEDULER", "1") != "0",
         web_dir=Path(web) if web else None,
         family=e.get("SB_FAMILY", ""),
+        mail_poll_min=max(1, _num(e.get("SB_MAIL_POLL_MIN"), 30, int)),
+        childcare_default_times=e.get("SB_CHILDCARE_DEFAULT_TIMES", "08:00,18:00"),
+        mail_min_per_sorted=_num(e.get("SB_MAIL_MIN_SORTED"), 0.5, float),
+        mail_min_per_sent=_num(e.get("SB_MAIL_MIN_SENT"), 3.0, float),
     )

@@ -55,6 +55,8 @@ def build_context(settings: Settings, clock: Callable[[], datetime] | None = Non
         ctx = AppContext(settings, db, DemoTaskStore(today, settings.family_members), DemoCalendar(today),
                          DemoDocuments(today), demo_mailboxes(today), DemoNotifier(), router, clock)
         seed_demo_kids(ctx)
+        from .demo_mail import seed_demo_mail  # lazy: avoids an import cycle
+        seed_demo_mail(ctx)
         return ctx
 
     dav_url = caldav_url(settings.nextcloud_url, settings.caldav_url)

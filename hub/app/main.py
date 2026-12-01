@@ -14,13 +14,13 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import __version__, kids, services
+from . import __version__, bills, kids, mailflow, pro, services
 from .auth import Principal, require
 from .config import Settings, load_settings
 from .connectors.base import ConnectorError
 from .family import find_member
 from .context import AppContext, build_context
-from .scheduler import scheduler_loop
+from .scheduler import mail_loop, scheduler_loop
 
 log = logging.getLogger("secondbrain")
 
@@ -141,6 +141,35 @@ class ChoreIn(BaseModel):
         return v
 
 
+class AcceptIn(BaseModel):
+    edits: dict = Field(default_factory=dict)
+
+
+class SendIn(BaseModel):
+    body: str = Field(max_length=20000)
+    confirm: bool = False
+
+
+class RegenerateIn(BaseModel):
+    instructions: str = Field("", max_length=1000)
+
+
+class BillIn(BaseModel):
+    label: str = Field(min_length=1, max_length=120)
+    amount: float | None = Field(None, ge=0)
+    due: str | None = None
+    recurrence: str | None = None
+
+
+class ProExceptionIn(BaseModel):
+    member: str = Field(max_length=40)
+    date: str
+    start: str | None = None
+    end: str | None = None
+    label: str | None = Field(None, max_length=60)
+    off: bool = False
+
+
 class MessageIn(BaseModel):
     text: str = Field(min_length=1, max_length=140)
     pinned: bool = False
@@ -154,10 +183,14 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        task = asyncio.create_task(scheduler_loop(ctx)) if ctx.settings.scheduler else None
+        tasks = []
+        if ctx.settings.scheduler:
+            tasks.append(asyncio.create_task(scheduler_loop(ctx)))
+            if ctx.mailboxes and not ctx.settings.demo:
+                tasks.append(asyncio.create_task(mail_loop(ctx)))
         yield
-        if task:
-            task.cancel()
+        for t in tasks:
+            t.cancel()
 
     app = FastAPI(title="SecondBrain Hub", version=__version__, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
@@ -198,7 +231,7 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
 
     @app.get("/api/dashboard")
     def dashboard(user: Principal = Child):
-        return services.build_dashboard(ctx, user.role)
+        return services.build_dashboard(ctx, user.role, user.name)
 
     @app.get("/api/today")
     def today(user: Principal = Child):
@@ -275,6 +308,80 @@ def create_app(settings: Settings | None = None, clock: Callable | None = None,
     @app.post("/api/mails/{account}/{mail_id}/draft")
     def draft(account: str, mail_id: str, body: DraftIn | None = None, user: Principal = Adult):
         return services.make_draft(ctx, account, mail_id, body.instructions if body else None)
+
+    # ------------------------------------------------------------------ décisions (mails triés)
+    @app.get("/api/decisions")
+    def get_decisions(status: str = "pending", user: Principal = Adult):
+        return mailflow.list_decisions(ctx, user, status)
+
+    @app.post("/api/decisions/refresh")
+    def refresh_decisions(user: Principal = Adult):
+        return mailflow.refresh_all(ctx)
+
+    @app.post("/api/decisions/{did}/accept")
+    def accept_decision(did: int, body: AcceptIn | None = None, user: Principal = Adult):
+        return mailflow.accept(ctx, user, did, body.edits if body else None)
+
+    @app.post("/api/decisions/{did}/send")
+    def send_decision(did: int, body: SendIn, user: Principal = Adult):
+        return mailflow.send_decision(ctx, user, did, body.body, body.confirm)
+
+    @app.post("/api/decisions/{did}/regenerate")
+    def regenerate_decision(did: int, body: RegenerateIn | None = None, user: Principal = Adult):
+        return mailflow.regenerate(ctx, user, did, body.instructions if body else "")
+
+    @app.post("/api/decisions/{did}/ignore")
+    def ignore_decision(did: int, user: Principal = Adult):
+        return mailflow.ignore(ctx, user, did)
+
+    @app.get("/api/stats/mail")
+    def stats_mail(days: int = Query(7, ge=1, le=90), user: Principal = Adult):
+        return mailflow.stats(ctx, days)
+
+    # ------------------------------------------------------------------ factures
+    @app.get("/api/bills")
+    def get_bills(days: int = Query(60, ge=1, le=730), user: Principal = Child):
+        return bills.list_bills(ctx, days)
+
+    @app.post("/api/bills")
+    def post_bill(body: BillIn, user: Principal = Adult):
+        return bills.add_bill(ctx, body.label, body.amount, body.due, body.recurrence)
+
+    @app.post("/api/bills/{bid}/paid")
+    def bill_paid(bid: int, user: Principal = Adult):
+        return bills.mark_paid(ctx, bid)
+
+    @app.delete("/api/bills/{bid}")
+    def delete_bill(bid: int, user: Principal = Adult):
+        bills.delete_bill(ctx, bid)
+        return {"deleted": True}
+
+    # ------------------------------------------------------------------ planning pro
+    @app.get("/api/pro/pattern")
+    def get_pro_pattern(user: Principal = Adult):
+        return pro.get_pattern(ctx)
+
+    @app.put("/api/pro/pattern")
+    def put_pro_pattern(body: dict, user: Principal = Adult):
+        return pro.set_pattern(ctx, body)
+
+    @app.get("/api/pro/exceptions")
+    def get_pro_exceptions(member: str | None = None, days: int = Query(60, ge=1, le=730),
+                           user: Principal = Adult):
+        return pro.list_exceptions(ctx, member, days)
+
+    @app.post("/api/pro/exception")
+    def post_pro_exception(body: ProExceptionIn, user: Principal = Adult):
+        return pro.set_exception(ctx, body.member, body.date, body.start, body.end, body.label, body.off)
+
+    @app.delete("/api/pro/exception")
+    def delete_pro_exception(member: str, date: str, user: Principal = Adult):
+        pro.delete_exception(ctx, member, date)
+        return {"deleted": True}
+
+    @app.get("/api/conflicts")
+    def get_conflicts(days: int = Query(14, ge=1, le=60), user: Principal = Child):
+        return pro.conflicts(ctx, days)
 
     # ------------------------------------------------------------------ documents
     @app.get("/api/documents")

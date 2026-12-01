@@ -46,6 +46,27 @@ CREATE TABLE IF NOT EXISTS chores(
 CREATE TABLE IF NOT EXISTS messages(
   id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, author TEXT NOT NULL, color TEXT NOT NULL,
   created TEXT NOT NULL, expires TEXT, pinned INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mail_state(
+  account TEXT PRIMARY KEY, uidvalidity INTEGER, last_uid INTEGER, last_run TEXT);
+CREATE TABLE IF NOT EXISTS decisions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, owner TEXT, uidvalidity INTEGER,
+  uid INTEGER NOT NULL, sender TEXT, subject TEXT, date TEXT, category TEXT NOT NULL, summary TEXT,
+  proposal_json TEXT NOT NULL DEFAULT '{}', is_sensitive INTEGER NOT NULL DEFAULT 0, provider TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', message_id TEXT, refs TEXT, reply_to TEXT,
+  created TEXT NOT NULL, updated TEXT, UNIQUE(account, uidvalidity, uid));
+CREATE TABLE IF NOT EXISTS bills(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, amount REAL, due TEXT, recurrence TEXT,
+  paid INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'manuel', paid_on TEXT);
+CREATE TABLE IF NOT EXISTS pro_pattern(
+  member TEXT NOT NULL, weekday INTEGER NOT NULL, start_time TEXT NOT NULL, end_time TEXT NOT NULL, label TEXT);
+CREATE TABLE IF NOT EXISTS pro_exception(
+  member TEXT NOT NULL, day TEXT NOT NULL, start_time TEXT, end_time TEXT, label TEXT,
+  is_off INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(member, day));
+CREATE TABLE IF NOT EXISTS mail_stats(day TEXT NOT NULL, key TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(day, key));
+CREATE TABLE IF NOT EXISTS mail_audit(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, decision_id INTEGER NOT NULL, account TEXT,
+  user TEXT, demo INTEGER NOT NULL DEFAULT 0);
 """
 
 _JSON_COLS = ("bookings", "checklist", "steps", "weekdays", "rotation")

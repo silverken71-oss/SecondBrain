@@ -186,3 +186,38 @@ class CalDavCalendarStore:
                     "calendar": cal.name, "location": str(comp.get("LOCATION", "")) or None,
                 })
         return sorted(out, key=lambda x: x["start"] or "")
+
+    def add_event(self, title: str, start: str, end: str | None = None, location: str | None = None,
+                  calendar: str = "Famille") -> dict:
+        """Create a VEVENT in the family calendar (else the first non-task calendar)."""
+        try:
+            cals = [c for c in self._client.principal().calendars() if c.name not in CalDavTaskStore.LISTS]
+        except Exception as exc:
+            raise ConnectorError("Le serveur d'agenda est injoignable.") from exc
+        target = next((c for c in cals if c.name == calendar), cals[0] if cals else None)
+        if target is None:
+            raise ConnectorError("Aucun agenda disponible pour ajouter le rendez-vous.")
+        st = parse_iso(start)
+        en = parse_iso(end) if end else None
+        if isinstance(st, datetime) and en is None:
+            en = st + timedelta(hours=1)
+        cal = icalendar.Calendar()
+        cal.add("prodid", "-//SecondBrain Hub//FR")
+        cal.add("version", "2.0")
+        ev = icalendar.Event()
+        uid = str(uuid.uuid4())
+        ev.add("uid", uid)
+        ev.add("summary", title)
+        ev.add("dtstamp", datetime.now(timezone.utc))
+        ev.add("dtstart", st)
+        if en is not None:
+            ev.add("dtend", en)
+        if location:
+            ev.add("location", location)
+        cal.add_component(ev)
+        try:
+            target.save_event(ical=cal.to_ical().decode())
+        except Exception as exc:
+            raise ConnectorError("Impossible d'enregistrer le rendez-vous sur le serveur d'agenda.") from exc
+        return {"id": uid, "title": title, "start": _norm_dt(st), "end": _norm_dt(en),
+                "calendar": target.name, "location": location}

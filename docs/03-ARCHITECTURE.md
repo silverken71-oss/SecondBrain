@@ -86,6 +86,8 @@ Une consigne renvoie d'abord un **aperçu** (`dry_run`), puis l'utilisateur conf
 
 ### 3.4 API REST (préfixe `/api`, JSON, auth par jeton)
 
+Mails triés (décisions), factures, planning pro, conflits et mesure : contrat détaillé dans `docs/12-CONTRAT-MAILS-ADMIN.md` (routes `/api/decisions*`, `/api/bills*`, `/api/pro/*`, `/api/conflicts`, `/api/stats/mail`).
+
 Auth : en-tête `Authorization: Bearer <jeton>`. Jetons dans `SB_USERS` (`nom:role:jeton,…`), rôles `admin`, `adulte`, `enfant` (enfant : lecture seule + courses + ses tâches), `ecran` (écran partagé de l'iMac : comme enfant, peut cocher les tâches familiales, voit le nombre de mails et les titres des papiers à renouveler, jamais leur contenu). `/api/health` est public.
 
 | Méthode | Chemin | Rôle min | Réponse |

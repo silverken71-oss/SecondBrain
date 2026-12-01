@@ -11,7 +11,7 @@ from .commands.parser import ParsedCommand, parse_command
 from .connectors.base import ConnectorError
 from .family import event_who, extract_assignee
 from .context import AppContext
-from . import kids
+from . import bills, kids, mailflow, pro
 from .shopping import shopping_links
 from .timeutil import as_date, to_iso
 
@@ -93,7 +93,7 @@ def build_today(ctx: AppContext, role: str) -> dict:
             "maintenance_due": due, "warnings": c.warnings}
 
 
-def build_dashboard(ctx: AppContext, role: str) -> dict:
+def build_dashboard(ctx: AppContext, role: str, user_name: str | None = None) -> dict:
     """Overview of everything to do, for the shared iMac screen (kiosk) and large screens.
 
     Shared screen ("ecran"): no mail content, no document links — only counts, titles and dates.
@@ -131,7 +131,10 @@ def build_dashboard(ctx: AppContext, role: str) -> dict:
         trips = [{"title": t["title"], "start": t["start"], "end": t.get("end"), "destination": t.get("destination")}
                  for t in ctx.db.list_trips() if (as_date(t.get("end") or t["start"]) or today) >= today][:3]
     open_rem = [t for t in rem if not t["done"]]
+    due_bills = [b for b in bills.list_bills(ctx, 14) if b["due"]]  # unpaid, due within 14 days, amounts shown
+    decisions = mailflow.pending_count(ctx, role, user_name) if show_family_admin else 0  # count only, never content
     return {"date": today.isoformat(), "now": to_iso(now), "events": events,
+            "bills": due_bills, "conflicts": pro.conflicts(ctx, 7), "decisions_count": decisions,
             "tasks": {"late": late, "today": due_today, "week": this_week, "no_date": no_date[:8]},
             "reminders": reminders, "shopping": shop, "maintenance": house, "renewals": renewals,
             "trips": trips, "mails_actionable": mails, "family": ctx.settings.family_members,

@@ -88,3 +88,14 @@ async def scheduler_loop(ctx: AppContext) -> None:
         except Exception:
             log.exception("daily job failed")
         await asyncio.sleep(61)  # avoid double firing within the same minute
+
+
+async def mail_loop(ctx: AppContext) -> None:
+    """Ingest new mails every SB_MAIL_POLL_MIN minutes (first run right away)."""
+    from . import mailflow
+    while True:
+        try:
+            await asyncio.to_thread(mailflow.refresh_all, ctx)
+        except Exception:
+            log.exception("mail ingestion failed")
+        await asyncio.sleep(max(1, ctx.settings.mail_poll_min) * 60)

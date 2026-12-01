@@ -170,10 +170,14 @@ def test_drafts_saved_never_sent(app, client, adulte, monkeypatch):
 
 
 def test_no_smtp_in_sources():
+    """SMTP lives only in the IMAP connector, and is reached only through mailflow.send_decision."""
     root = pathlib.Path(__file__).resolve().parent.parent / "app"
     for f in root.rglob("*.py"):
         src = f.read_text()
-        assert "smtplib" not in src and "sendmail" not in src and "send_message" not in src, f
+        if f.name != "imap_mail.py":
+            assert "smtplib" not in src and "sendmail" not in src and "send_message" not in src, f
+        if f.name not in ("imap_mail.py", "mailflow.py"):
+            assert "send_reply" not in src, f
 
 
 def test_sensitive_draft_not_sent_to_claude(app, client, adulte):

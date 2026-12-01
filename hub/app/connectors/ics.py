@@ -97,3 +97,9 @@ class CompositeCalendar:
         if self.last_errors and len(self.last_errors) == len(self._stores):
             raise ConnectorError(" ".join(self.last_errors))
         return sorted(events, key=lambda x: x["start"] or "")
+
+    def add_event(self, *args, **kwargs) -> dict:
+        for st in self._stores:
+            if hasattr(st, "add_event"):
+                return st.add_event(*args, **kwargs)
+        raise ConnectorError("L'agenda n'accepte pas l'ajout de rendez-vous (CalDAV non configuré).")

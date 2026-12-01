@@ -127,8 +127,10 @@ export async function dashboard(el, rerender) {
     (d.shopping || []).length ? h('ul', null, ...d.shopping.slice(0, 8).map((s) => h('li', null, s)), d.shopping.length > 8 ? h('li', { class: 'more' }, `… et ${d.shopping.length - 8} autres`) : null)
       : h('p', null, 'Rien à acheter.'));
   const card = (cls, title, rows) => rows.length ? h('section', { class: 'index ' + cls }, h('h2', null, title), h('ul', null, ...rows)) : null;
-  const house = card('house', '🏠 Maison', (d.maintenance || []).map((m) => h('li', { class: (m.days_left ?? inDays(m.next_due)) < 0 ? 'late' : '' }, h('span', null, m.title), h('em', null, whenLabel(m.days_left ?? inDays(m.next_due))))));
-  const papers = card('papers', '📎 Papiers à renouveler', (d.renewals || []).map((r) => h('li', null, h('span', null, r.title), h('em', null, dateFr(r.expires)))));
+  // À surveiller : maison/voiture + papiers, une seule fiche compacte
+  const watch = card('house', '👀 À surveiller', [
+    ...(d.maintenance || []).map((m) => h('li', { class: (m.days_left ?? inDays(m.next_due)) < 0 ? 'late' : '' }, h('span', null, '🏠 ' + m.title), h('em', null, whenLabel(m.days_left ?? inDays(m.next_due))))),
+    ...(d.renewals || []).map((r) => h('li', null, h('span', null, '📎 ' + r.title), h('em', null, 'expire ' + dateFr(r.expires))))].slice(0, 5));
   const trips = card('trip', '✈️ Prochain départ', (d.trips || []).map((v) => h('li', null, h('span', null, v.title), h('em', null, whenLabel(inDays(v.start))))));
   const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
   const bills = card('bills', '🧾 Factures', (d.bills || []).slice(0, 4).map((b) => h('li', { class: (b.days_left ?? inDays(b.due)) < 0 ? 'late' : '' },
@@ -151,8 +153,8 @@ export async function dashboard(el, rerender) {
       h('div', { class: 'zstack' }, zone('Cette semaine', cap(weekNotes, 9), 'Semaine tranquille.', 'z-week'),
         laterList.length ? h('section', { class: 'zone z-later', 'aria-label': 'Quand on a le temps' }, h('h2', { class: 'chalk' }, 'Quand on a le temps'),
           h('ul', { class: 'chalk-list' }, ...laterList.map((x) => h('li', null, x.title, x.who ? magnet(x.who) : null)))) : null),
-      h('div', { class: 'zkids' }, ...kids, notes.length ? h('section', { class: 'mots', 'aria-label': 'Mots entre parents' }, ...notes) : null),
-      h('aside', { class: 'side' }, shopping, bills, house, papers, trips, mail)));
+      h('div', { class: 'zkids' }, ...kids, notes.length ? h('section', { class: 'mots', 'aria-label': 'Mots entre parents' }, ...notes) : null, trips),
+      h('aside', { class: 'side' }, shopping, bills, watch, mail)));
 
   // Couleurs : appliquées en JS (la CSP interdit les attributs style=)
   [el, legend, loadEl].filter(Boolean).forEach((root) => {

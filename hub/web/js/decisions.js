@@ -78,6 +78,7 @@ export async function decisions(el, rerender) {
         B('Valider et envoyer', async () => {
           if (!online()) return toast('Envoi possible seulement en ligne');
           const text = ta.value.trim(); if (!text) return toast('Le message est vide.');
+          if (/\[(à|a) compl(é|e)ter\]/i.test(text)) { ta.focus(); return toast('Complétez les « [à compléter] » avant d’envoyer.'); }
           const first = text.split('\n').filter(Boolean).slice(0, 3).join('\n');
           if (!(await sheet(`Envoyer ce mail à ${recipient(d.from)} ?`, first, 'Envoyer'))) return toast('Annulé.');
           btns.forEach((b) => { b.disabled = true; });

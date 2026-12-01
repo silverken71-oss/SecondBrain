@@ -92,3 +92,29 @@ class PaperlessStore:
         docs = [self._to_doc(d) for d in data.get("results", [])]
         res = [d for d in docs if d.get("expires") and as_date(d["expires"]) <= limit]
         return sorted(res, key=lambda d: d["expires"])
+
+    def _ensure_tag(self, name: str) -> int:
+        for tid, n in self._tag_names().items():
+            if n.lower() == name.lower():
+                return tid
+        try:
+            r = self._client.post("/api/tags/", json={"name": name})
+            r.raise_for_status()
+            tid = int(r.json()["id"])
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            raise ConnectorError("Paperless refuse la création de l'étiquette.") from exc
+        self._tag_names()[tid] = name
+        return tid
+
+    def upload(self, filename: str, data: bytes, title: str | None = None, tags: list[str] | None = None) -> dict:
+        """POST /api/documents/post_document/ (multipart). Tags are created when missing."""
+        ids = [self._ensure_tag(t) for t in (tags or [])]
+        form = {"title": title or filename, "tags": [str(i) for i in ids]}
+        try:
+            r = self._client.post("/api/documents/post_document/", data=form,
+                                  files={"document": (filename, data, "application/pdf")})
+            r.raise_for_status()
+        except httpx.HTTPError as exc:
+            log.warning("Paperless upload: %s", type(exc).__name__)
+            raise ConnectorError("Paperless a refusé le document.") from exc
+        return {"uploaded": True, "task": r.text.strip().strip('"')}
