@@ -38,7 +38,7 @@ Il vous faut : une carte bancaire (simple vérification Oracle), un téléphone,
 14. Repérez la ligne qui commence par `TS_AUTHKEY=` (en haut du texte collé) et remplacez `COLLEZ_ICI_VOTRE_CLE_TAILSCALE` par la clé copiée à l'étape A9. Gardez les deux apostrophes autour. La ligne ressemble à `TS_AUTHKEY='tskey-auth-...'`.
 15. Cliquez sur **Create** (en bas). Vous voyez l'instance en « Provisioning » (orange), puis « Running » (vert).
 
-Si Oracle affiche « Out of capacity for shape VM.Standard.A1.Flex » : réessayez dans quelques heures (tôt le matin ou le week-end), ou changez de « Availability domain » à l'étape 5 (section « Placement »).
+Si Oracle affiche « Out of capacity for shape VM.Standard.A1.Flex » : réessayez dans quelques heures (tôt le matin ou le week-end), ou changez de « Availability domain » dans la section « Placement » (juste au-dessus de « Image and shape »).
 
 ## C. Attendre, puis ouvrir la page d'installation
 
